@@ -1,16 +1,13 @@
-import { Buffer } from 'node:buffer';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-
-export function handleRequest(_req: IncomingMessage, res: ServerResponse): void {
-  const body = JSON.stringify({ status: 'ok' });
-
-  res.writeHead(200, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(body),
-  });
-  res.end(body);
-}
+import { createServer, type Server } from 'node:http';
+import { sendJson } from './http.ts';
+import { createRouter } from './router.ts';
 
 export function createApp(): Server {
-  return createServer(handleRequest);
+  const router = createRouter();
+
+  router.add('GET', '/health', (_req, res) => {
+    sendJson(res, 200, { status: 'ok' });
+  });
+
+  return createServer(router.handle);
 }
