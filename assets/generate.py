@@ -13,7 +13,7 @@ from html import escape
 from pathlib import Path
 
 # Roadmap steps already merged into main. Update together with the README.
-SHIPPED_STEPS: set[int] = {2}
+SHIPPED_STEPS: set[int] = {2, 3}
 
 OUT = Path(__file__).resolve().parent
 
@@ -45,7 +45,7 @@ TEXTS = {
             (7, "Rate limiter", "429 + Retry-After"),
             (3, "Router", "404 / 405 + Allow"),
             (4, "Body limits", "413 / 415 / 400"),
-            (2, "Handler", "notes API"),
+            (2, "Handler", "GET /health"),
             ("5·6", "Headers & cookies", "CSP · HSTS · __Host-"),
         ],
     },
@@ -65,7 +65,7 @@ TEXTS = {
             (7, "Rate limiter", "429 + Retry-After"),
             (3, "Roteador", "404 / 405 + Allow"),
             (4, "Limites do corpo", "413 / 415 / 400"),
-            (2, "Handler", "API de notas"),
+            (2, "Handler", "GET /health"),
             ("5·6", "Headers e cookies", "CSP · HSTS · __Host-"),
         ],
     },
