@@ -3,6 +3,7 @@ import { readJsonBody } from './body.ts';
 import { sendJson } from './http.ts';
 import { createNoteStore, parseNoteInput } from './notes.ts';
 import { createRouter } from './router.ts';
+import { applySecurityHeaders } from './security.ts';
 
 export function createApp(): Server {
   const router = createRouter();
@@ -21,5 +22,8 @@ export function createApp(): Server {
     sendJson(res, 201, notes.create(input));
   });
 
-  return createServer(router.handle);
+  return createServer((req, res) => {
+    applySecurityHeaders(res);
+    void router.handle(req, res);
+  });
 }
