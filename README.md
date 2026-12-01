@@ -61,6 +61,7 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | Passwords and keys can slip into the code history | Automatic secret scanning before every commit | ✅ |
 | Dozens of third-party packages to trust | Zero runtime dependencies | ✅ |
 | Answers "OK" to any address and any action | `404` for unknown addresses, `405` + `Allow` for unsupported actions | ✅ |
+| Gives the browser no safety instructions | Six security headers on every response, errors included | ✅ |
 | Accepts uploads of any size | 16 KiB limit and clear error codes (`413`, `415`, `400`) | ✅ |
 | No protection against login guessing or abuse | Rate limiting per client | ⏳ |
 | Session cookies readable by malicious scripts | `HttpOnly`, `Secure`, `SameSite` cookies | ⏳ |
@@ -77,7 +78,8 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | Automated testing | `node:test` suite with a red proof and a security regression test ([#6](https://github.com/ADSLustosa/hardened-node-server/pull/6)) | ✅ |
 | HTTP fundamentals | Router with `404`, `405` + `Allow` and `HEAD` per RFC 9110, tests written first ([#8](https://github.com/ADSLustosa/hardened-node-server/pull/8)) | ✅ |
 | Input handling | Body limits checked before and while reading, field allowlist, unguessable ids ([#10](https://github.com/ADSLustosa/hardened-node-server/pull/10)) | ✅ |
-| Application security | Security headers, cookies, rate limiting (steps 5 to 7) | ⏳ |
+| Security headers | CSP, nosniff, no-referrer, CORP, no-store and HSTS on every response, checked by table-driven tests ([#12](https://github.com/ADSLustosa/hardened-node-server/pull/11)) | ✅ |
+| Application security | Hardened cookies and rate limiting (steps 6 and 7) | ⏳ |
 | DevOps | CI pipeline and hardened container (step 9) | ⏳ |
 
 <details>
@@ -134,7 +136,11 @@ Each request crosses the layers in order, and each layer can stop it early with 
 | Content-type confusion and malformed input | `415` unless the media type is `application/json`; `400` without parser details | 4 | ✅ |
 | Mass assignment and prototype pollution | Field allowlist (`title`, `content`); unknown keys, including `__proto__`, → `400` | 4 | ✅ |
 | Guessable ids (IDOR by counting) | Ids from `crypto.randomUUID()` | 4 | ✅ |
-| Clickjacking, MIME sniffing, XSS impact | CSP, `X-Content-Type-Options`, `frame-ancestors`, HSTS, `Referrer-Policy` | 5 | ⏳ |
+| Clickjacking, MIME sniffing, XSS impact | `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` and `X-Content-Type-Options: nosniff` | 5 | ✅ |
+| Leaking URLs to other sites | `Referrer-Policy: no-referrer` | 5 | ✅ |
+| Responses embedded by other sites | `Cross-Origin-Resource-Policy: same-origin` | 5 | ✅ |
+| API data kept in browser or proxy caches | `Cache-Control: no-store` | 5 | ✅ |
+| Downgrade to plain HTTP | `Strict-Transport-Security` for 1 year with subdomains (ignored over plain HTTP, effective behind a TLS proxy) | 5 | ✅ |
 | Session theft (XSS / CSRF) | `HttpOnly`, `Secure`, `SameSite`, `__Host-` prefix | 6 | ⏳ |
 | Brute force and abuse | Token bucket rate limiter → `429` + `Retry-After` | 7 | ⏳ |
 | Slowloris and slow-body attacks | `headersTimeout`, `requestTimeout`, connection limits | 8 | ⏳ |
@@ -159,7 +165,7 @@ Each request crosses the layers in order, and each layer can stop it early with 
 | 2 | Minimal server (TypeScript via native type stripping) | ✅ [#6](https://github.com/ADSLustosa/hardened-node-server/pull/6) |
 | 3 | Router: 404/405 with `Allow` | ✅ [#8](https://github.com/ADSLustosa/hardened-node-server/pull/8) |
 | 4 | Request body: limits and validation (413/415/400) | ✅ [#10](https://github.com/ADSLustosa/hardened-node-server/pull/10) |
-| 5 | Security headers | ⏳ |
+| 5 | Security headers | ✅ [#12](https://github.com/ADSLustosa/hardened-node-server/pull/11) |
 | 6 | Hardened cookies (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ⏳ |
 | 7 | Rate limiter: token bucket, 429 + `Retry-After` | ⏳ |
 | 8 | Robustness: errors, JSON logs, anti-Slowloris timeouts, graceful shutdown | ⏳ |
@@ -203,6 +209,12 @@ npm start          # http://127.0.0.1:3000 (HOST and PORT can be overridden)
 ```console
 $ curl -i http://127.0.0.1:3000/health
 HTTP/1.1 200 OK
+Content-Security-Policy: default-src 'none'; frame-ancestors 'none'
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Cross-Origin-Resource-Policy: same-origin
+Cache-Control: no-store
+Strict-Transport-Security: max-age=31536000; includeSubDomains
 Content-Type: application/json; charset=utf-8
 Content-Length: 15
 
@@ -233,11 +245,14 @@ TypeScript runs directly on Node 26 (no build step): `tsc` only checks types.
 
 A note needs a `title` (1 to 100 characters) and may have a `content` (up to 10 000 characters). No other field is accepted.
 
+Every response, errors included, carries the six security headers shown above.
+
 ### Project structure
 
 ```text
 src/app.ts      registers the routes and builds the server
 src/router.ts   path -> method -> handler lookup (404, 405 + Allow, HEAD)
+src/security.ts security headers applied to every response
 src/http.ts     sendJson helper (explicit Content-Type and Content-Length)
 src/body.ts     readJsonBody: media type, size and JSON checks
 src/errors.ts   HttpError: a status plus a message safe to show
