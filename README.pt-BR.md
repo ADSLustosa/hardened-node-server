@@ -60,6 +60,7 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | Qualquer pessoa envia código direto para produção | Commits assinados, branch principal protegida, mudanças só por pull request revisado | ✅ |
 | Senhas e chaves podem vazar no histórico do código | Varredura automática de segredos antes de cada commit | ✅ |
 | Dezenas de pacotes de terceiros em quem confiar | Zero dependências em produção | ✅ |
+| Responde "OK" para qualquer endereço e qualquer ação | `404` para endereços inexistentes, `405` + `Allow` para ações não suportadas | ✅ |
 | Aceita envios de qualquer tamanho | Limites de tamanho e códigos de erro claros | ⏳ |
 | Nenhuma proteção contra tentativas de senha ou abuso | Limite de requisições por cliente | ⏳ |
 | Cookies de sessão legíveis por scripts maliciosos | Cookies `HttpOnly`, `Secure` e `SameSite` | ⏳ |
@@ -74,7 +75,8 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | Atenção à cadeia de suprimentos | Nenhum pacote em produção, ferramentas fixadas em commits exatos | ✅ |
 | Código com tipos seguros | `tsc` rigoroso com `erasableSyntaxOnly`, sobre TypeScript nativo ([#6](https://github.com/ADSLustosa/hardened-node-server/pull/6)) | ✅ |
 | Testes automatizados | Suíte com `node:test`, prova vermelha e teste de regressão de segurança ([#6](https://github.com/ADSLustosa/hardened-node-server/pull/6)) | ✅ |
-| Fundamentos de HTTP | Roteador, códigos de status, tratamento do corpo (etapas 3 e 4) | ⏳ |
+| Fundamentos de HTTP | Roteador com `404`, `405` + `Allow` e `HEAD` conforme a RFC 9110, testes escritos antes ([#8](https://github.com/ADSLustosa/hardened-node-server/pull/8)) | ✅ |
+| Tratamento de entrada | Limites e validação do corpo da requisição (etapa 4) | ⏳ |
 | Segurança de aplicações | Cabeçalhos de segurança, cookies, rate limiting (etapas 5 a 7) | ⏳ |
 | DevOps | Pipeline de CI e contêiner endurecido (etapa 9) | ⏳ |
 
@@ -127,6 +129,7 @@ Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-
 | Ataques à cadeia de suprimentos | Zero dependências em produção, hooks fixados por SHA, versões exatas, scripts de instalação bloqueados, Dependabot com espera de 7 dias | 1 · 2 | ✅ |
 | Exposição acidental na rede | Escuta em `127.0.0.1`, a menos que `HOST` seja definido de forma explícita | 2 | ✅ |
 | Identificação da tecnologia do servidor | Sem o cabeçalho `X-Powered-By`, protegido por teste de regressão | 2 | ✅ |
+| Caminhos ambíguos e métodos inesperados | Comparação exata do caminho cortado no `?` (sem interpretar host com `new URL()`); métodos não registrados recusados com `405` | 3 | ✅ |
 | Esgotamento de memória com corpos enormes | Limite de tamanho → `413 Payload Too Large` | 4 | ⏳ |
 | Confusão de content-type e entrada malformada | `415` / `400` sem expor detalhes internos | 4 | ⏳ |
 | Clickjacking, MIME sniffing, impacto de XSS | CSP, `X-Content-Type-Options`, `frame-ancestors`, HSTS, `Referrer-Policy` | 5 | ⏳ |
@@ -152,7 +155,7 @@ Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-
 |:--:|---|:--:|
 | 1 | Configuração e higiene do repositório | ✅ [#2](https://github.com/ADSLustosa/hardened-node-server/pull/2) |
 | 2 | Servidor mínimo (TypeScript com type stripping nativo) | ✅ [#6](https://github.com/ADSLustosa/hardened-node-server/pull/6) |
-| 3 | Roteador: 404/405 com `Allow` | ⏳ |
+| 3 | Roteador: 404/405 com `Allow` | ✅ [#8](https://github.com/ADSLustosa/hardened-node-server/pull/8) |
 | 4 | Corpo da requisição: limites e validação (413/415/400) | ⏳ |
 | 5 | Cabeçalhos de segurança | ⏳ |
 | 6 | Cookies protegidos (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ⏳ |
@@ -179,7 +182,7 @@ Já aplicados hoje:
 ## 🚀 Como começar
 
 > [!IMPORTANT]
-> Por enquanto, o servidor responde a toda requisição com um JSON de saúde (health). O roteamento chega na etapa 3.
+> Hoje o servidor expõe só o endpoint de saúde. A API de notas chega junto com o tratamento do corpo, na etapa 4.
 
 Requisitos: [Node.js 26](https://nodejs.org/) (via [nvm](https://github.com/nvm-sh/nvm)), [pre-commit](https://pre-commit.com/), Git com assinatura de commits.
 
@@ -196,7 +199,7 @@ npm start          # http://127.0.0.1:3000 (HOST e PORT podem ser alterados)
 ```
 
 ```console
-$ curl -i http://127.0.0.1:3000/
+$ curl -i http://127.0.0.1:3000/health
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 Content-Length: 15
@@ -206,12 +209,23 @@ Content-Length: 15
 
 O TypeScript roda direto no Node 26 (sem etapa de build): o `tsc` só verifica os tipos.
 
+### Endpoints
+
+| Método | Caminho | Resposta |
+|---|---|---|
+| `GET` | `/health` | `200` `{"status":"ok"}` |
+| `HEAD` | `/health` | `200`, os mesmos cabeçalhos do `GET`, sem corpo |
+| qualquer outro | `/health` | `405` `{"error":"Method Not Allowed"}` + `Allow: GET, HEAD` |
+| qualquer | caminho inexistente | `404` `{"error":"Not Found"}` |
+
 ### Estrutura do projeto
 
 ```text
-src/app.ts      monta o servidor (pode ser importado pelos testes)
+src/app.ts      registra as rotas e monta o servidor
+src/router.ts   busca caminho -> método -> handler (404, 405 + Allow, HEAD)
+src/http.ts     função sendJson (Content-Type e Content-Length explícitos)
 src/server.ts   ponto de entrada: lê HOST/PORT e escuta a porta
-test/           suítes do node:test
+test/           suítes do node:test e o ajudante startTestServer
 assets/         visuais do README e o gerador deles
 ```
 
