@@ -61,7 +61,7 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | Senhas e chaves podem vazar no histórico do código | Varredura automática de segredos antes de cada commit | ✅ |
 | Dezenas de pacotes de terceiros em quem confiar | Zero dependências em produção | ✅ |
 | Responde "OK" para qualquer endereço e qualquer ação | `404` para endereços inexistentes, `405` + `Allow` para ações não suportadas | ✅ |
-| Aceita envios de qualquer tamanho | Limites de tamanho e códigos de erro claros | ⏳ |
+| Aceita envios de qualquer tamanho | Limite de 16 KiB e códigos de erro claros (`413`, `415`, `400`) | ✅ |
 | Nenhuma proteção contra tentativas de senha ou abuso | Limite de requisições por cliente | ⏳ |
 | Cookies de sessão legíveis por scripts maliciosos | Cookies `HttpOnly`, `Secure` e `SameSite` | ⏳ |
 | Trava ou cai sob ataques lentos | Timeouts e desligamento controlado | ⏳ |
@@ -76,7 +76,7 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | Código com tipos seguros | `tsc` rigoroso com `erasableSyntaxOnly`, sobre TypeScript nativo ([#6](https://github.com/ADSLustosa/hardened-node-server/pull/6)) | ✅ |
 | Testes automatizados | Suíte com `node:test`, prova vermelha e teste de regressão de segurança ([#6](https://github.com/ADSLustosa/hardened-node-server/pull/6)) | ✅ |
 | Fundamentos de HTTP | Roteador com `404`, `405` + `Allow` e `HEAD` conforme a RFC 9110, testes escritos antes ([#8](https://github.com/ADSLustosa/hardened-node-server/pull/8)) | ✅ |
-| Tratamento de entrada | Limites e validação do corpo da requisição (etapa 4) | ⏳ |
+| Tratamento de entrada | Limites do corpo checados antes e durante a leitura, lista de campos permitidos, ids impossíveis de adivinhar ([#10](https://github.com/ADSLustosa/hardened-node-server/pull/10)) | ✅ |
 | Segurança de aplicações | Cabeçalhos de segurança, cookies, rate limiting (etapas 5 a 7) | ⏳ |
 | DevOps | Pipeline de CI e contêiner endurecido (etapa 9) | ⏳ |
 
@@ -130,8 +130,10 @@ Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-
 | Exposição acidental na rede | Escuta em `127.0.0.1`, a menos que `HOST` seja definido de forma explícita | 2 | ✅ |
 | Identificação da tecnologia do servidor | Sem o cabeçalho `X-Powered-By`, protegido por teste de regressão | 2 | ✅ |
 | Caminhos ambíguos e métodos inesperados | Comparação exata do caminho cortado no `?` (sem interpretar host com `new URL()`); métodos não registrados recusados com `405` | 3 | ✅ |
-| Esgotamento de memória com corpos enormes | Limite de tamanho → `413 Payload Too Large` | 4 | ⏳ |
-| Confusão de content-type e entrada malformada | `415` / `400` sem expor detalhes internos | 4 | ⏳ |
+| Esgotamento de memória com corpos enormes | Limite de 16 KiB no `Content-Length` declarado e durante a leitura → `413` + `Connection: close` | 4 | ✅ |
+| Confusão de content-type e entrada malformada | `415` se o media type não for `application/json`; `400` sem detalhes do parser | 4 | ✅ |
+| Mass assignment e prototype pollution | Lista de campos permitidos (`title`, `content`); chaves desconhecidas, inclusive `__proto__`, → `400` | 4 | ✅ |
+| Ids adivinháveis (IDOR por contagem) | Ids gerados com `crypto.randomUUID()` | 4 | ✅ |
 | Clickjacking, MIME sniffing, impacto de XSS | CSP, `X-Content-Type-Options`, `frame-ancestors`, HSTS, `Referrer-Policy` | 5 | ⏳ |
 | Roubo de sessão (XSS / CSRF) | `HttpOnly`, `Secure`, `SameSite`, prefixo `__Host-` | 6 | ⏳ |
 | Força bruta e abuso | Rate limiter token bucket → `429` + `Retry-After` | 7 | ⏳ |
@@ -156,7 +158,7 @@ Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-
 | 1 | Configuração e higiene do repositório | ✅ [#2](https://github.com/ADSLustosa/hardened-node-server/pull/2) |
 | 2 | Servidor mínimo (TypeScript com type stripping nativo) | ✅ [#6](https://github.com/ADSLustosa/hardened-node-server/pull/6) |
 | 3 | Roteador: 404/405 com `Allow` | ✅ [#8](https://github.com/ADSLustosa/hardened-node-server/pull/8) |
-| 4 | Corpo da requisição: limites e validação (413/415/400) | ⏳ |
+| 4 | Corpo da requisição: limites e validação (413/415/400) | ✅ [#10](https://github.com/ADSLustosa/hardened-node-server/pull/10) |
 | 5 | Cabeçalhos de segurança | ⏳ |
 | 6 | Cookies protegidos (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ⏳ |
 | 7 | Rate limiter: token bucket, 429 + `Retry-After` | ⏳ |
@@ -182,7 +184,7 @@ Já aplicados hoje:
 ## 🚀 Como começar
 
 > [!IMPORTANT]
-> Hoje o servidor expõe só o endpoint de saúde. A API de notas chega junto com o tratamento do corpo, na etapa 4.
+> As notas ficam em memória: somem quando o servidor reinicia. Persistência está fora do escopo deste projeto.
 
 Requisitos: [Node.js 26](https://nodejs.org/) (via [nvm](https://github.com/nvm-sh/nvm)), [pre-commit](https://pre-commit.com/), Git com assinatura de commits.
 
@@ -205,6 +207,10 @@ Content-Type: application/json; charset=utf-8
 Content-Length: 15
 
 {"status":"ok"}
+
+$ curl -s -X POST -H 'content-type: application/json' \
+    -d '{"title":"Primeira","content":"Olá"}' http://127.0.0.1:3000/notes
+{"id":"504287c2-5fc4-42df-ae93-64152e29df2b","title":"Primeira","content":"Olá"}
 ```
 
 O TypeScript roda direto no Node 26 (sem etapa de build): o `tsc` só verifica os tipos.
@@ -216,7 +222,16 @@ O TypeScript roda direto no Node 26 (sem etapa de build): o `tsc` só verifica o
 | `GET` | `/health` | `200` `{"status":"ok"}` |
 | `HEAD` | `/health` | `200`, os mesmos cabeçalhos do `GET`, sem corpo |
 | qualquer outro | `/health` | `405` `{"error":"Method Not Allowed"}` + `Allow: GET, HEAD` |
+| `GET` | `/notes` | `200` lista de notas |
+| `POST` | `/notes` | `201` a nota criada (`id`, `title`, `content`) |
+| `POST` | `/notes`, media type errado | `415` `{"error":"Unsupported Media Type"}` |
+| `POST` | `/notes`, corpo acima de 16 KiB | `413` `{"error":"Payload Too Large"}` |
+| `POST` | `/notes`, JSON malformado | `400` `{"error":"Invalid JSON"}` |
+| `POST` | `/notes`, campos inválidos ou extras | `400` `{"error":"Invalid note"}` |
+| qualquer outro | `/notes` | `405` + `Allow: GET, POST, HEAD` |
 | qualquer | caminho inexistente | `404` `{"error":"Not Found"}` |
+
+Uma nota precisa de `title` (de 1 a 100 caracteres) e pode ter `content` (até 10 000 caracteres). Nenhum outro campo é aceito.
 
 ### Estrutura do projeto
 
@@ -224,6 +239,9 @@ O TypeScript roda direto no Node 26 (sem etapa de build): o `tsc` só verifica o
 src/app.ts      registra as rotas e monta o servidor
 src/router.ts   busca caminho -> método -> handler (404, 405 + Allow, HEAD)
 src/http.ts     função sendJson (Content-Type e Content-Length explícitos)
+src/body.ts     readJsonBody: checagens de media type, tamanho e JSON
+src/errors.ts   HttpError: um status e uma mensagem segura para exibir
+src/notes.ts    contratos da nota, validação e armazenamento em memória
 src/server.ts   ponto de entrada: lê HOST/PORT e escuta a porta
 test/           suítes do node:test e o ajudante startTestServer
 assets/         visuais do README e o gerador deles
