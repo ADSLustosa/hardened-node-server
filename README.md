@@ -60,6 +60,7 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | Anyone can push code straight to production | Signed commits, protected main branch, changes only through reviewed pull requests | ✅ |
 | Passwords and keys can slip into the code history | Automatic secret scanning before every commit | ✅ |
 | Dozens of third-party packages to trust | Zero runtime dependencies | ✅ |
+| Answers "OK" to any address and any action | `404` for unknown addresses, `405` + `Allow` for unsupported actions | ✅ |
 | Accepts uploads of any size | Size limits and clear error codes | ⏳ |
 | No protection against login guessing or abuse | Rate limiting per client | ⏳ |
 | Session cookies readable by malicious scripts | `HttpOnly`, `Secure`, `SameSite` cookies | ⏳ |
@@ -74,7 +75,8 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | Supply-chain awareness | No runtime packages, tools pinned to exact commits | ✅ |
 | Type-safe code | Strict `tsc` with `erasableSyntaxOnly`, run on native TypeScript ([#6](https://github.com/ADSLustosa/hardened-node-server/pull/6)) | ✅ |
 | Automated testing | `node:test` suite with a red proof and a security regression test ([#6](https://github.com/ADSLustosa/hardened-node-server/pull/6)) | ✅ |
-| HTTP fundamentals | Router, status codes, request body handling (steps 3 to 4) | ⏳ |
+| HTTP fundamentals | Router with `404`, `405` + `Allow` and `HEAD` per RFC 9110, tests written first ([#8](https://github.com/ADSLustosa/hardened-node-server/pull/8)) | ✅ |
+| Input handling | Request body limits and validation (step 4) | ⏳ |
 | Application security | Security headers, cookies, rate limiting (steps 5 to 7) | ⏳ |
 | DevOps | CI pipeline and hardened container (step 9) | ⏳ |
 
@@ -127,6 +129,7 @@ Each request crosses the layers in order, and each layer can stop it early with 
 | Supply-chain attacks | Zero runtime deps, hooks pinned by commit SHA, exact versions, install scripts blocked, Dependabot with a 7-day cooldown | 1 · 2 | ✅ |
 | Accidental exposure on the network | Listens on `127.0.0.1` unless `HOST` is set explicitly | 2 | ✅ |
 | Server fingerprinting | No `X-Powered-By` header, guarded by a regression test | 2 | ✅ |
+| Ambiguous paths and unexpected methods | Exact path match cut at `?` (no `new URL()` host parsing); unregistered methods rejected with `405` | 3 | ✅ |
 | Memory exhaustion through huge bodies | Size limit → `413 Payload Too Large` | 4 | ⏳ |
 | Content-type confusion and malformed input | `415` / `400` without leaking internals | 4 | ⏳ |
 | Clickjacking, MIME sniffing, XSS impact | CSP, `X-Content-Type-Options`, `frame-ancestors`, HSTS, `Referrer-Policy` | 5 | ⏳ |
@@ -152,7 +155,7 @@ Each request crosses the layers in order, and each layer can stop it early with 
 |:--:|---|:--:|
 | 1 | Repository setup and hygiene | ✅ [#2](https://github.com/ADSLustosa/hardened-node-server/pull/2) |
 | 2 | Minimal server (TypeScript via native type stripping) | ✅ [#6](https://github.com/ADSLustosa/hardened-node-server/pull/6) |
-| 3 | Router: 404/405 with `Allow` | ⏳ |
+| 3 | Router: 404/405 with `Allow` | ✅ [#8](https://github.com/ADSLustosa/hardened-node-server/pull/8) |
 | 4 | Request body: limits and validation (413/415/400) | ⏳ |
 | 5 | Security headers | ⏳ |
 | 6 | Hardened cookies (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ⏳ |
@@ -179,7 +182,7 @@ Already enforced today:
 ## 🚀 Getting started
 
 > [!IMPORTANT]
-> For now the server answers every request with a JSON health response. Routing arrives in step 3.
+> Today the server exposes only the health endpoint. The notes API arrives with request body handling in step 4.
 
 Requirements: [Node.js 26](https://nodejs.org/) (via [nvm](https://github.com/nvm-sh/nvm)), [pre-commit](https://pre-commit.com/), Git with commit signing.
 
@@ -196,7 +199,7 @@ npm start          # http://127.0.0.1:3000 (HOST and PORT can be overridden)
 ```
 
 ```console
-$ curl -i http://127.0.0.1:3000/
+$ curl -i http://127.0.0.1:3000/health
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 Content-Length: 15
@@ -206,12 +209,23 @@ Content-Length: 15
 
 TypeScript runs directly on Node 26 (no build step): `tsc` only checks types.
 
+### Endpoints
+
+| Method | Path | Response |
+|---|---|---|
+| `GET` | `/health` | `200` `{"status":"ok"}` |
+| `HEAD` | `/health` | `200`, same headers as `GET`, no body |
+| any other | `/health` | `405` `{"error":"Method Not Allowed"}` + `Allow: GET, HEAD` |
+| any | unknown path | `404` `{"error":"Not Found"}` |
+
 ### Project structure
 
 ```text
-src/app.ts      builds the server (importable by tests)
+src/app.ts      registers the routes and builds the server
+src/router.ts   path -> method -> handler lookup (404, 405 + Allow, HEAD)
+src/http.ts     sendJson helper (explicit Content-Type and Content-Length)
 src/server.ts   entry point: reads HOST/PORT and listens
-test/           node:test suites
+test/           node:test suites and the startTestServer helper
 assets/         README visuals and their generator
 ```
 
