@@ -1,13 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { sendJson } from './http.ts';
+import { sendError, sendJson } from './http.ts';
 
-export type Handler = (req: IncomingMessage, res: ServerResponse) => void;
+export type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface Router {
   add(method: Method, path: string, handler: Handler): void;
-  handle(req: IncomingMessage, res: ServerResponse): void;
+  handle(req: IncomingMessage, res: ServerResponse): Promise<void>;
 }
 
 export function createRouter(): Router {
@@ -22,7 +22,7 @@ export function createRouter(): Router {
     methods.set(method, handler);
   }
 
-  function handle(req: IncomingMessage, res: ServerResponse): void {
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const methods = routes.get(pathOf(req.url));
 
     if (methods === undefined) {
@@ -39,7 +39,11 @@ export function createRouter(): Router {
       return;
     }
 
-    handler(req, res);
+    try {
+      await handler(req, res);
+    } catch (error) {
+      sendError(res, error);
+    }
   }
 
   return { add, handle };

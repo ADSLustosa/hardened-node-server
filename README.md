@@ -61,7 +61,7 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | Passwords and keys can slip into the code history | Automatic secret scanning before every commit | ✅ |
 | Dozens of third-party packages to trust | Zero runtime dependencies | ✅ |
 | Answers "OK" to any address and any action | `404` for unknown addresses, `405` + `Allow` for unsupported actions | ✅ |
-| Accepts uploads of any size | Size limits and clear error codes | ⏳ |
+| Accepts uploads of any size | 16 KiB limit and clear error codes (`413`, `415`, `400`) | ✅ |
 | No protection against login guessing or abuse | Rate limiting per client | ⏳ |
 | Session cookies readable by malicious scripts | `HttpOnly`, `Secure`, `SameSite` cookies | ⏳ |
 | Crashes or hangs under slow attacks | Timeouts and graceful shutdown | ⏳ |
@@ -76,7 +76,7 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | Type-safe code | Strict `tsc` with `erasableSyntaxOnly`, run on native TypeScript ([#6](https://github.com/ADSLustosa/hardened-node-server/pull/6)) | ✅ |
 | Automated testing | `node:test` suite with a red proof and a security regression test ([#6](https://github.com/ADSLustosa/hardened-node-server/pull/6)) | ✅ |
 | HTTP fundamentals | Router with `404`, `405` + `Allow` and `HEAD` per RFC 9110, tests written first ([#8](https://github.com/ADSLustosa/hardened-node-server/pull/8)) | ✅ |
-| Input handling | Request body limits and validation (step 4) | ⏳ |
+| Input handling | Body limits checked before and while reading, field allowlist, unguessable ids ([#10](https://github.com/ADSLustosa/hardened-node-server/pull/10)) | ✅ |
 | Application security | Security headers, cookies, rate limiting (steps 5 to 7) | ⏳ |
 | DevOps | CI pipeline and hardened container (step 9) | ⏳ |
 
@@ -130,8 +130,10 @@ Each request crosses the layers in order, and each layer can stop it early with 
 | Accidental exposure on the network | Listens on `127.0.0.1` unless `HOST` is set explicitly | 2 | ✅ |
 | Server fingerprinting | No `X-Powered-By` header, guarded by a regression test | 2 | ✅ |
 | Ambiguous paths and unexpected methods | Exact path match cut at `?` (no `new URL()` host parsing); unregistered methods rejected with `405` | 3 | ✅ |
-| Memory exhaustion through huge bodies | Size limit → `413 Payload Too Large` | 4 | ⏳ |
-| Content-type confusion and malformed input | `415` / `400` without leaking internals | 4 | ⏳ |
+| Memory exhaustion through huge bodies | 16 KiB limit on the declared `Content-Length` and while streaming → `413` + `Connection: close` | 4 | ✅ |
+| Content-type confusion and malformed input | `415` unless the media type is `application/json`; `400` without parser details | 4 | ✅ |
+| Mass assignment and prototype pollution | Field allowlist (`title`, `content`); unknown keys, including `__proto__`, → `400` | 4 | ✅ |
+| Guessable ids (IDOR by counting) | Ids from `crypto.randomUUID()` | 4 | ✅ |
 | Clickjacking, MIME sniffing, XSS impact | CSP, `X-Content-Type-Options`, `frame-ancestors`, HSTS, `Referrer-Policy` | 5 | ⏳ |
 | Session theft (XSS / CSRF) | `HttpOnly`, `Secure`, `SameSite`, `__Host-` prefix | 6 | ⏳ |
 | Brute force and abuse | Token bucket rate limiter → `429` + `Retry-After` | 7 | ⏳ |
@@ -156,7 +158,7 @@ Each request crosses the layers in order, and each layer can stop it early with 
 | 1 | Repository setup and hygiene | ✅ [#2](https://github.com/ADSLustosa/hardened-node-server/pull/2) |
 | 2 | Minimal server (TypeScript via native type stripping) | ✅ [#6](https://github.com/ADSLustosa/hardened-node-server/pull/6) |
 | 3 | Router: 404/405 with `Allow` | ✅ [#8](https://github.com/ADSLustosa/hardened-node-server/pull/8) |
-| 4 | Request body: limits and validation (413/415/400) | ⏳ |
+| 4 | Request body: limits and validation (413/415/400) | ✅ [#10](https://github.com/ADSLustosa/hardened-node-server/pull/10) |
 | 5 | Security headers | ⏳ |
 | 6 | Hardened cookies (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ⏳ |
 | 7 | Rate limiter: token bucket, 429 + `Retry-After` | ⏳ |
@@ -182,7 +184,7 @@ Already enforced today:
 ## 🚀 Getting started
 
 > [!IMPORTANT]
-> Today the server exposes only the health endpoint. The notes API arrives with request body handling in step 4.
+> Notes are kept in memory: they reset when the server restarts. Persistence is out of scope for this project.
 
 Requirements: [Node.js 26](https://nodejs.org/) (via [nvm](https://github.com/nvm-sh/nvm)), [pre-commit](https://pre-commit.com/), Git with commit signing.
 
@@ -205,6 +207,10 @@ Content-Type: application/json; charset=utf-8
 Content-Length: 15
 
 {"status":"ok"}
+
+$ curl -s -X POST -H 'content-type: application/json' \
+    -d '{"title":"First","content":"Hello"}' http://127.0.0.1:3000/notes
+{"id":"504287c2-5fc4-42df-ae93-64152e29df2b","title":"First","content":"Hello"}
 ```
 
 TypeScript runs directly on Node 26 (no build step): `tsc` only checks types.
@@ -216,7 +222,16 @@ TypeScript runs directly on Node 26 (no build step): `tsc` only checks types.
 | `GET` | `/health` | `200` `{"status":"ok"}` |
 | `HEAD` | `/health` | `200`, same headers as `GET`, no body |
 | any other | `/health` | `405` `{"error":"Method Not Allowed"}` + `Allow: GET, HEAD` |
+| `GET` | `/notes` | `200` array of notes |
+| `POST` | `/notes` | `201` the created note (`id`, `title`, `content`) |
+| `POST` | `/notes`, wrong media type | `415` `{"error":"Unsupported Media Type"}` |
+| `POST` | `/notes`, body over 16 KiB | `413` `{"error":"Payload Too Large"}` |
+| `POST` | `/notes`, malformed JSON | `400` `{"error":"Invalid JSON"}` |
+| `POST` | `/notes`, invalid or extra fields | `400` `{"error":"Invalid note"}` |
+| any other | `/notes` | `405` + `Allow: GET, POST, HEAD` |
 | any | unknown path | `404` `{"error":"Not Found"}` |
+
+A note needs a `title` (1 to 100 characters) and may have a `content` (up to 10 000 characters). No other field is accepted.
 
 ### Project structure
 
@@ -224,6 +239,9 @@ TypeScript runs directly on Node 26 (no build step): `tsc` only checks types.
 src/app.ts      registers the routes and builds the server
 src/router.ts   path -> method -> handler lookup (404, 405 + Allow, HEAD)
 src/http.ts     sendJson helper (explicit Content-Type and Content-Length)
+src/body.ts     readJsonBody: media type, size and JSON checks
+src/errors.ts   HttpError: a status plus a message safe to show
+src/notes.ts    note contracts, validation and in-memory store
 src/server.ts   entry point: reads HOST/PORT and listens
 test/           node:test suites and the startTestServer helper
 assets/         README visuals and their generator
