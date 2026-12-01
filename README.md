@@ -64,7 +64,7 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | Gives the browser no safety instructions | Six security headers on every response, errors included | ✅ |
 | Accepts uploads of any size | 16 KiB limit and clear error codes (`413`, `415`, `400`) | ✅ |
 | No protection against login guessing or abuse | Rate limiting per client | ⏳ |
-| Session cookies readable by malicious scripts | `HttpOnly`, `Secure`, `SameSite` cookies | ⏳ |
+| Session cookies readable by malicious scripts | `__Host-` cookie with `HttpOnly`, `Secure` and `SameSite=Strict` | ✅ |
 | Crashes or hangs under slow attacks | Timeouts and graceful shutdown | ⏳ |
 
 ### What it shows about the developer
@@ -79,7 +79,8 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | HTTP fundamentals | Router with `404`, `405` + `Allow` and `HEAD` per RFC 9110, tests written first ([#8](https://github.com/ADSLustosa/hardened-node-server/pull/8)) | ✅ |
 | Input handling | Body limits checked before and while reading, field allowlist, unguessable ids ([#10](https://github.com/ADSLustosa/hardened-node-server/pull/10)) | ✅ |
 | Security headers | CSP, nosniff, no-referrer, CORP, no-store and HSTS on every response, checked by table-driven tests ([#12](https://github.com/ADSLustosa/hardened-node-server/pull/11)) | ✅ |
-| Application security | Hardened cookies and rate limiting (steps 6 and 7) | ⏳ |
+| Session management | Opaque 256-bit server-side sessions, id rotation, server-side logout, `__Host-` cookie ([#15](https://github.com/ADSLustosa/hardened-node-server/pull/15)) | ✅ |
+| Abuse protection | Rate limiting per client (step 7) | ⏳ |
 | DevOps | CI pipeline and hardened container (step 9) | ⏳ |
 
 <details>
@@ -141,7 +142,11 @@ Each request crosses the layers in order, and each layer can stop it early with 
 | Responses embedded by other sites | `Cross-Origin-Resource-Policy: same-origin` | 5 | ✅ |
 | API data kept in browser or proxy caches | `Cache-Control: no-store` | 5 | ✅ |
 | Downgrade to plain HTTP | `Strict-Transport-Security` for 1 year with subdomains (ignored over plain HTTP, effective behind a TLS proxy) | 5 | ✅ |
-| Session theft (XSS / CSRF) | `HttpOnly`, `Secure`, `SameSite`, `__Host-` prefix | 6 | ⏳ |
+| Session theft (XSS / CSRF) | `__Host-sid` cookie with `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/` and no `Domain` | 6 | ✅ |
+| Session fixation | A new id on every `POST /session`; the previous one is destroyed | 6 | ✅ |
+| Guessable session ids | 256 bits from `crypto.randomBytes`, format checked before any lookup | 6 | ✅ |
+| Stolen cookie still valid after logout | `DELETE /session` invalidates on the server, not only in the browser | 6 | ✅ |
+| Hostile `Cookie` headers | Headers over 4 KiB ignored, malformed pairs skipped, never a `500` | 6 | ✅ |
 | Brute force and abuse | Token bucket rate limiter → `429` + `Retry-After` | 7 | ⏳ |
 | Slowloris and slow-body attacks | `headersTimeout`, `requestTimeout`, connection limits | 8 | ⏳ |
 | Information leakage through errors | Centralized error handling, structured JSON logs | 8 | ⏳ |
@@ -166,7 +171,7 @@ Each request crosses the layers in order, and each layer can stop it early with 
 | 3 | Router: 404/405 with `Allow` | ✅ [#8](https://github.com/ADSLustosa/hardened-node-server/pull/8) |
 | 4 | Request body: limits and validation (413/415/400) | ✅ [#10](https://github.com/ADSLustosa/hardened-node-server/pull/10) |
 | 5 | Security headers | ✅ [#12](https://github.com/ADSLustosa/hardened-node-server/pull/11) |
-| 6 | Hardened cookies (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ⏳ |
+| 6 | Hardened cookies (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ✅ [#15](https://github.com/ADSLustosa/hardened-node-server/pull/15) |
 | 7 | Rate limiter: token bucket, 429 + `Retry-After` | ⏳ |
 | 8 | Robustness: errors, JSON logs, anti-Slowloris timeouts, graceful shutdown | ⏳ |
 | 9 | Tests, CI and rootless distroless Docker image | ⏳ |
@@ -241,6 +246,10 @@ TypeScript runs directly on Node 26 (no build step): `tsc` only checks types.
 | `POST` | `/notes`, malformed JSON | `400` `{"error":"Invalid JSON"}` |
 | `POST` | `/notes`, invalid or extra fields | `400` `{"error":"Invalid note"}` |
 | any other | `/notes` | `405` + `Allow: GET, POST, HEAD` |
+| `POST` | `/session` | `201` `{"active":true}` + `Set-Cookie: __Host-sid=…; Path=/; Max-Age=1800; HttpOnly; Secure; SameSite=Strict` |
+| `GET` | `/session` | `200` `{"active":true}` or `{"active":false}` |
+| `DELETE` | `/session` | `204`, session destroyed on the server, cookie cleared with `Max-Age=0` |
+| any other | `/session` | `405` + `Allow: GET, POST, DELETE, HEAD` |
 | any | unknown path | `404` `{"error":"Not Found"}` |
 
 A note needs a `title` (1 to 100 characters) and may have a `content` (up to 10 000 characters). No other field is accepted.
@@ -253,6 +262,8 @@ Every response, errors included, carries the six security headers shown above.
 src/app.ts      registers the routes and builds the server
 src/router.ts   path -> method -> handler lookup (404, 405 + Allow, HEAD)
 src/security.ts security headers applied to every response
+src/cookies.ts  defensive Cookie parsing and hardened Set-Cookie
+src/sessions.ts server-side session store with expiry
 src/http.ts     sendJson helper (explicit Content-Type and Content-Length)
 src/body.ts     readJsonBody: media type, size and JSON checks
 src/errors.ts   HttpError: a status plus a message safe to show

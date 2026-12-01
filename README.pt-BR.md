@@ -64,7 +64,7 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | Não dá ao navegador nenhuma instrução de segurança | Seis cabeçalhos de segurança em toda resposta, inclusive nos erros | ✅ |
 | Aceita envios de qualquer tamanho | Limite de 16 KiB e códigos de erro claros (`413`, `415`, `400`) | ✅ |
 | Nenhuma proteção contra tentativas de senha ou abuso | Limite de requisições por cliente | ⏳ |
-| Cookies de sessão legíveis por scripts maliciosos | Cookies `HttpOnly`, `Secure` e `SameSite` | ⏳ |
+| Cookies de sessão legíveis por scripts maliciosos | Cookie `__Host-` com `HttpOnly`, `Secure` e `SameSite=Strict` | ✅ |
 | Trava ou cai sob ataques lentos | Timeouts e desligamento controlado | ⏳ |
 
 ### O que o projeto mostra sobre o desenvolvedor
@@ -79,7 +79,8 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | Fundamentos de HTTP | Roteador com `404`, `405` + `Allow` e `HEAD` conforme a RFC 9110, testes escritos antes ([#8](https://github.com/ADSLustosa/hardened-node-server/pull/8)) | ✅ |
 | Tratamento de entrada | Limites do corpo checados antes e durante a leitura, lista de campos permitidos, ids impossíveis de adivinhar ([#10](https://github.com/ADSLustosa/hardened-node-server/pull/10)) | ✅ |
 | Cabeçalhos de segurança | CSP, nosniff, no-referrer, CORP, no-store e HSTS em toda resposta, verificados por testes orientados a tabela ([#12](https://github.com/ADSLustosa/hardened-node-server/pull/11)) | ✅ |
-| Segurança de aplicações | Cookies protegidos e rate limiting (etapas 6 e 7) | ⏳ |
+| Gestão de sessões | Sessões opacas de 256 bits no servidor, rotação do id, encerramento no servidor, cookie `__Host-` ([#15](https://github.com/ADSLustosa/hardened-node-server/pull/15)) | ✅ |
+| Proteção contra abuso | Limite de requisições por cliente (etapa 7) | ⏳ |
 | DevOps | Pipeline de CI e contêiner endurecido (etapa 9) | ⏳ |
 
 <details>
@@ -141,7 +142,11 @@ Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-
 | Respostas embutidas por outros sites | `Cross-Origin-Resource-Policy: same-origin` | 5 | ✅ |
 | Dados da API guardados em cache do navegador ou de proxies | `Cache-Control: no-store` | 5 | ✅ |
 | Rebaixamento para HTTP sem criptografia | `Strict-Transport-Security` por 1 ano, com subdomínios (ignorado em HTTP puro, vale atrás de um proxy TLS) | 5 | ✅ |
-| Roubo de sessão (XSS / CSRF) | `HttpOnly`, `Secure`, `SameSite`, prefixo `__Host-` | 6 | ⏳ |
+| Roubo de sessão (XSS / CSRF) | Cookie `__Host-sid` com `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/` e sem `Domain` | 6 | ✅ |
+| Session fixation | Um id novo a cada `POST /session`; o anterior é destruído | 6 | ✅ |
+| Ids de sessão adivinháveis | 256 bits de `crypto.randomBytes`, formato conferido antes de qualquer busca | 6 | ✅ |
+| Cookie roubado ainda válido depois de sair | `DELETE /session` invalida no servidor, não só no navegador | 6 | ✅ |
+| Cabeçalhos `Cookie` hostis | Cabeçalhos acima de 4 KiB ignorados, pares malformados descartados, nunca um `500` | 6 | ✅ |
 | Força bruta e abuso | Rate limiter token bucket → `429` + `Retry-After` | 7 | ⏳ |
 | Slowloris e ataques de corpo lento | `headersTimeout`, `requestTimeout`, limite de conexões | 8 | ⏳ |
 | Vazamento de informação por erros | Tratamento centralizado de erros, logs estruturados em JSON | 8 | ⏳ |
@@ -166,7 +171,7 @@ Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-
 | 3 | Roteador: 404/405 com `Allow` | ✅ [#8](https://github.com/ADSLustosa/hardened-node-server/pull/8) |
 | 4 | Corpo da requisição: limites e validação (413/415/400) | ✅ [#10](https://github.com/ADSLustosa/hardened-node-server/pull/10) |
 | 5 | Cabeçalhos de segurança | ✅ [#12](https://github.com/ADSLustosa/hardened-node-server/pull/11) |
-| 6 | Cookies protegidos (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ⏳ |
+| 6 | Cookies protegidos (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ✅ [#15](https://github.com/ADSLustosa/hardened-node-server/pull/15) |
 | 7 | Rate limiter: token bucket, 429 + `Retry-After` | ⏳ |
 | 8 | Robustez: erros, logs JSON, timeouts anti-Slowloris, desligamento controlado | ⏳ |
 | 9 | Testes, CI e imagem Docker distroless sem root | ⏳ |
@@ -241,6 +246,10 @@ O TypeScript roda direto no Node 26 (sem etapa de build): o `tsc` só verifica o
 | `POST` | `/notes`, JSON malformado | `400` `{"error":"Invalid JSON"}` |
 | `POST` | `/notes`, campos inválidos ou extras | `400` `{"error":"Invalid note"}` |
 | qualquer outro | `/notes` | `405` + `Allow: GET, POST, HEAD` |
+| `POST` | `/session` | `201` `{"active":true}` + `Set-Cookie: __Host-sid=…; Path=/; Max-Age=1800; HttpOnly; Secure; SameSite=Strict` |
+| `GET` | `/session` | `200` `{"active":true}` ou `{"active":false}` |
+| `DELETE` | `/session` | `204`, sessão destruída no servidor, cookie apagado com `Max-Age=0` |
+| qualquer outro | `/session` | `405` + `Allow: GET, POST, DELETE, HEAD` |
 | qualquer | caminho inexistente | `404` `{"error":"Not Found"}` |
 
 Uma nota precisa de `title` (de 1 a 100 caracteres) e pode ter `content` (até 10 000 caracteres). Nenhum outro campo é aceito.
@@ -253,6 +262,8 @@ Toda resposta, inclusive as de erro, leva os seis cabeçalhos de segurança most
 src/app.ts      registra as rotas e monta o servidor
 src/router.ts   busca caminho -> método -> handler (404, 405 + Allow, HEAD)
 src/security.ts cabeçalhos de segurança aplicados a toda resposta
+src/cookies.ts  leitura defensiva do Cookie e Set-Cookie endurecido
+src/sessions.ts armazenamento de sessões no servidor, com expiração
 src/http.ts     função sendJson (Content-Type e Content-Length explícitos)
 src/body.ts     readJsonBody: checagens de media type, tamanho e JSON
 src/errors.ts   HttpError: um status e uma mensagem segura para exibir
