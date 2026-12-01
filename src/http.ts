@@ -29,3 +29,8 @@ export function sendError(res: ServerResponse, error: unknown): void {
   console.error(error);
   sendJson(res, 500, { error: 'Internal Server Error' });
 }
+
+export function sendNoContent(res: ServerResponse): void {
+  res.writeHead(204);
+  res.end();
+}
