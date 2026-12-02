@@ -58,3 +58,9 @@ export function createMemoryLogger(): MemoryLogger {
     },
   };
 }
+
+export function parseLogLine(line: string): LogEntry {
+  const entry: unknown = JSON.parse(line);
+  assert.ok(typeof entry === 'object' && entry !== null && !Array.isArray(entry));
+  return Object.fromEntries(Object.entries(entry));
+}

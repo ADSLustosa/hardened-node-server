@@ -1,7 +1,9 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { performance } from 'node:perf_hooks';
 import { readJsonBody } from './body.ts';
 import { parseCookies, serializeCookie } from './cookies.ts';
-import { sendJson, sendNoContent } from './http.ts';
+import { pathOf, sendJson, sendNoContent } from './http.ts';
+import { createLogger, type Logger } from './logger.ts';
 import { createNoteStore, parseNoteInput } from './notes.ts';
 import { createRateLimiter, DEFAULT_RATE_LIMIT, type RateLimitOptions } from './rate-limit.ts';
 import { createRouter } from './router.ts';
@@ -11,6 +13,7 @@ import { createSessionStore, SESSION_COOKIE, SESSION_TTL_SECONDS } from './sessi
 export interface AppOptions {
   rateLimit?: RateLimitOptions;
   now?: () => number;
+  logger?: Logger;
 }
 
 function sessionIdFrom(req: IncomingMessage): string | undefined {
@@ -18,7 +21,8 @@ function sessionIdFrom(req: IncomingMessage): string | undefined {
 }
 
 export function createApp(options: AppOptions = {}): Server {
-  const router = createRouter();
+  const logger = options.logger ?? createLogger();
+  const router = createRouter(logger);
   const notes = createNoteStore();
   const sessions = createSessionStore();
   const limiter = createRateLimiter({
@@ -57,6 +61,16 @@ export function createApp(options: AppOptions = {}): Server {
   });
 
   return createServer((req, res) => {
+    const startedAt = performance.now();
+    res.once('finish', () => {
+      logger.info('request', {
+        method: req.method ?? 'UNKNOWN',
+        path: pathOf(req.url),
+        status: res.statusCode,
+        durationMs: Math.round(performance.now() - startedAt),
+      });
+    });
+
     applySecurityHeaders(res);
 
     const verdict = limiter.take(req.socket.remoteAddress ?? 'unknown');

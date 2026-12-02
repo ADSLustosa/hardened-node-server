@@ -1,6 +1,8 @@
 import { Buffer } from 'node:buffer';
-import type { ServerResponse } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { HttpError } from './errors.ts';
+import type { Logger } from './logger.ts';
 
 export function sendJson(res: ServerResponse, status: number, data: unknown): void {
   const body = JSON.stringify(data);
@@ -12,8 +14,22 @@ export function sendJson(res: ServerResponse, status: number, data: unknown): vo
   res.end(body);
 }
 
-export function sendError(res: ServerResponse, error: unknown): void {
+export function pathOf(url: string | undefined): string {
+  const raw = url ?? '/';
+  const queryStart = raw.indexOf('?');
+  return queryStart === -1 ? raw : raw.slice(0, queryStart);
+}
+
+export function sendError(
+  req: IncomingMessage,
+  res: ServerResponse,
+  error: unknown,
+  logger: Logger,
+): void {
+  const where = { method: req.method ?? 'UNKNOWN', path: pathOf(req.url) };
+
   if (res.headersSent) {
+    logger.error('error_after_headers_sent', { ...where, error: describe(error) });
     res.destroy();
     return;
   }
@@ -26,8 +42,13 @@ export function sendError(res: ServerResponse, error: unknown): void {
     return;
   }
 
-  console.error(error);
-  sendJson(res, 500, { error: 'Internal Server Error' });
+  const requestId = randomUUID();
+  logger.error('unhandled_error', { ...where, requestId, error: describe(error) });
+  sendJson(res, 500, { error: 'Internal Server Error', requestId });
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? (error.stack ?? error.message) : String(error);
 }
 
 export function sendNoContent(res: ServerResponse): void {
