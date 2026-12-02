@@ -3,18 +3,28 @@ import { readJsonBody } from './body.ts';
 import { parseCookies, serializeCookie } from './cookies.ts';
 import { sendJson, sendNoContent } from './http.ts';
 import { createNoteStore, parseNoteInput } from './notes.ts';
+import { createRateLimiter, DEFAULT_RATE_LIMIT, type RateLimitOptions } from './rate-limit.ts';
 import { createRouter } from './router.ts';
 import { applySecurityHeaders } from './security.ts';
 import { createSessionStore, SESSION_COOKIE, SESSION_TTL_SECONDS } from './sessions.ts';
+
+export interface AppOptions {
+  rateLimit?: RateLimitOptions;
+  now?: () => number;
+}
 
 function sessionIdFrom(req: IncomingMessage): string | undefined {
   return parseCookies(req.headers.cookie).get(SESSION_COOKIE);
 }
 
-export function createApp(): Server {
+export function createApp(options: AppOptions = {}): Server {
   const router = createRouter();
   const notes = createNoteStore();
   const sessions = createSessionStore();
+  const limiter = createRateLimiter({
+    ...(options.rateLimit ?? DEFAULT_RATE_LIMIT),
+    ...(options.now === undefined ? {} : { now: options.now }),
+  });
 
   router.add('GET', '/health', (_req, res) => {
     sendJson(res, 200, { status: 'ok' });
@@ -48,6 +58,14 @@ export function createApp(): Server {
 
   return createServer((req, res) => {
     applySecurityHeaders(res);
+
+    const verdict = limiter.take(req.socket.remoteAddress ?? 'unknown');
+    if (!verdict.allowed) {
+      res.setHeader('Retry-After', String(verdict.retryAfterSeconds));
+      sendJson(res, 429, { error: 'Too Many Requests' });
+      return;
+    }
+
     void router.handle(req, res);
   });
 }
