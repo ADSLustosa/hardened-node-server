@@ -65,7 +65,9 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | Aceita envios de qualquer tamanho | Limite de 16 KiB e códigos de erro claros (`413`, `415`, `400`) | ✅ |
 | Nenhuma proteção contra tentativas de senha ou abuso | Token bucket por cliente: rajadas de 60, depois 10 requisições por segundo | ✅ |
 | Cookies de sessão legíveis por scripts maliciosos | Cookie `__Host-` com `HttpOnly`, `Secure` e `SameSite=Strict` | ✅ |
-| Trava ou cai sob ataques lentos | Timeouts e desligamento controlado | ⏳ |
+| Trava quando clientes enviam dados bem devagar | Clientes lentos cortados com `408`, cabeçalhos gigantes recusados, conexões limitadas | ✅ |
+| Erros mostram detalhes internos, ou nada de útil | `500` genérico com um id da requisição; os detalhes ficam só no log JSON do servidor | ✅ |
+| Reiniciar o servidor corta usuários no meio do pedido | Desligamento controlado: as requisições em andamento terminam antes de o servidor parar | ✅ |
 
 ### O que o projeto mostra sobre o desenvolvedor
 
@@ -81,6 +83,8 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | Cabeçalhos de segurança | CSP, nosniff, no-referrer, CORP, no-store e HSTS em toda resposta, verificados por testes orientados a tabela ([#12](https://github.com/ADSLustosa/hardened-node-server/pull/11)) | ✅ |
 | Gestão de sessões | Sessões opacas de 256 bits no servidor, rotação do id, encerramento no servidor, cookie `__Host-` ([#15](https://github.com/ADSLustosa/hardened-node-server/pull/15)) | ✅ |
 | Proteção contra abuso | Token bucket por cliente com memória limitada e relógio injetável ([#17](https://github.com/ADSLustosa/hardened-node-server/pull/17)) | ✅ |
+| Robustez operacional | Timeouts anti-Slowloris, teto de conexões e desligamento controlado, testados contra um processo real do servidor ([#19](https://github.com/ADSLustosa/hardened-node-server/pull/19)) | ✅ |
+| Observabilidade | Logs JSON de uma linha, ids de requisição que ligam um `500` à sua entrada no log, sem query string nos logs ([#19](https://github.com/ADSLustosa/hardened-node-server/pull/19)) | ✅ |
 | DevOps | Pipeline de CI e contêiner endurecido (etapa 9) | ⏳ |
 
 <details>
@@ -97,6 +101,9 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | **Cookie** | Pequeno dado que o navegador guarda para lembrar que você está logado |
 | **Rate limiting** | Limitar quantos pedidos um cliente pode fazer em um período |
 | **Slowloris** | Ataque que abre conexões e envia dados bem devagar para esgotar o servidor |
+| **Timeout** | Tempo máximo que o servidor espera antes de desistir de um cliente |
+| **Log estruturado** | Registro do que aconteceu, escrito como dados (JSON) para que ferramentas possam buscar e filtrar |
+| **Desligamento controlado** | Parar o servidor sem cortar as requisições que ainda estão sendo respondidas |
 | **Commit assinado** | Alteração de código com assinatura digital, que prova quem a escreveu |
 
 </details>
@@ -150,8 +157,15 @@ Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-
 | Força bruta e abuso | Token bucket por cliente (rajada de 60, 10/s) aplicado antes do roteador → `429` + `Retry-After` | 7 | ✅ |
 | Fugir do limite forjando a identidade do cliente | A chave do cliente é o endereço do socket; `X-Forwarded-For` não é confiável | 7 | ✅ |
 | Esgotar a memória pelo próprio limitador | Baldes ociosos removidos primeiro, número de clientes rastreados limitado | 7 | ✅ |
-| Slowloris e ataques de corpo lento | `headersTimeout`, `requestTimeout`, limite de conexões | 8 | ⏳ |
-| Vazamento de informação por erros | Tratamento centralizado de erros, logs estruturados em JSON | 8 | ⏳ |
+| Slowloris (cabeçalhos enviados byte a byte) | `headersTimeout` de 10 s, conferido a cada segundo → `408` e a conexão é fechada | 8 | ✅ |
+| Ataques de corpo lento (R.U.D.Y.) | `requestTimeout` de 30 s → `408`; a requisição abortada vai para o log como info, nunca como erro | 8 | ✅ |
+| Cabeçalhos gigantes | Limite de 8 KiB para os cabeçalhos → `431` | 8 | ✅ |
+| Esgotamento de conexões | No máximo 1 000 conexões abertas; as excedentes são derrubadas sem resposta | 8 | ✅ |
+| Vazamento de informação por erros | `500` genérico com um `requestId` aleatório; mensagem e stack só no log do servidor | 8 | ✅ |
+| Segredos e dados pessoais nos logs | O caminho é registrado sem a query string; os campos do log aceitam só textos, números e booleanos | 8 | ✅ |
+| Linhas de log forjadas (CWE-117) | Um objeto JSON por linha; os campos não sobrescrevem `time`, `level` nem `msg` | 8 | ✅ |
+| Requisições cortadas por um deploy | Desligamento controlado no `SIGTERM` / `SIGINT`: para de aceitar, termina as requisições em andamento, força o fechamento após 10 s | 8 | ✅ |
+| Configuração errada em silêncio | `HOST` e `PORT` validados na inicialização; um valor inválido impede o servidor de subir, com código de saída 1 | 8 | ✅ |
 | Impacto de fuga do contêiner | Imagem distroless, usuário sem privilégios de root | 9 | ⏳ |
 
 ## 🧰 Decisões técnicas
@@ -163,6 +177,7 @@ Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-
 | `node:test` como executor de testes | Já vem no Node e mantém as dependências de desenvolvimento mínimas |
 | Contêiner distroless sem root | Imagem menor, sem shell, raio de impacto limitado |
 | pre-commit + gitleaks | Problemas são barrados antes de entrar no histórico |
+| Logs JSON no stdout | Qualquer plataforma de logs filtra por campo; onde os logs são guardados é tarefa da plataforma, não do app |
 
 ## 📍 Roadmap
 
@@ -175,7 +190,7 @@ Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-
 | 5 | Cabeçalhos de segurança | ✅ [#12](https://github.com/ADSLustosa/hardened-node-server/pull/11) |
 | 6 | Cookies protegidos (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ✅ [#15](https://github.com/ADSLustosa/hardened-node-server/pull/15) |
 | 7 | Rate limiter: token bucket, 429 + `Retry-After` | ✅ [#17](https://github.com/ADSLustosa/hardened-node-server/pull/17) |
-| 8 | Robustez: erros, logs JSON, timeouts anti-Slowloris, desligamento controlado | ⏳ |
+| 8 | Robustez: erros, logs JSON, timeouts anti-Slowloris, desligamento controlado | ✅ [#19](https://github.com/ADSLustosa/hardened-node-server/pull/19) |
 | 9 | Testes, CI e imagem Docker distroless sem root | ⏳ |
 | 10 | Documentação final e release v1.0.0 | ⏳ |
 
@@ -210,7 +225,7 @@ pre-commit install # ativa as barreiras em todo commit
 
 npm test           # roda a suíte de testes
 npm run typecheck  # verificação rigorosa de tipos com o tsc
-npm start          # http://127.0.0.1:3000 (HOST e PORT podem ser alterados)
+npm start          # http://127.0.0.1:3000, registra uma linha JSON por evento
 ```
 
 ```console
@@ -234,6 +249,31 @@ $ curl -s -X POST -H 'content-type: application/json' \
 
 O TypeScript roda direto no Node 26 (sem etapa de build): o `tsc` só verifica os tipos.
 
+### Configuração
+
+| Variável | Padrão | Valores aceitos |
+|---|---|---|
+| `HOST` | `127.0.0.1` | Um nome de host ou um endereço IP (`0.0.0.0`, `::1`, `localhost`) |
+| `PORT` | `3000` | Só dígitos, de `0` a `65535` (`0` escolhe uma porta livre) |
+
+Valores como `PORT=3000abc`, `PORT=1e3` ou um `PORT=` vazio impedem o servidor de subir, em vez de serem adivinhados:
+
+```console
+$ PORT=3000abc node src/server.ts
+{"error":"Invalid PORT: expected an integer from 0 to 65535","time":"…","level":"error","msg":"invalid_config"}
+```
+
+### Logs e desligamento
+
+Cada evento é uma linha JSON no stdout. `Ctrl+C` (`SIGINT`) ou `SIGTERM` deixam as requisições em andamento terminarem antes de o processo sair:
+
+```console
+{"host":"127.0.0.1","port":3000,"time":"…","level":"info","msg":"server_listening"}
+{"method":"GET","path":"/health","status":200,"durationMs":1,"time":"…","level":"info","msg":"request"}
+{"signal":"SIGINT","time":"…","level":"info","msg":"shutdown_started"}
+{"forced":false,"time":"…","level":"info","msg":"shutdown_complete"}
+```
+
 ### Endpoints
 
 | Método | Caminho | Resposta |
@@ -254,6 +294,9 @@ O TypeScript roda direto no Node 26 (sem etapa de build): o `tsc` só verifica o
 | qualquer outro | `/session` | `405` + `Allow: GET, POST, DELETE, HEAD` |
 | qualquer | caminho inexistente | `404` `{"error":"Not Found"}` |
 | qualquer | qualquer caminho, cliente acima do limite | `429` `{"error":"Too Many Requests"}` + `Retry-After` (segundos) |
+| qualquer | qualquer caminho, erro inesperado do servidor | `500` `{"error":"Internal Server Error","requestId":"…"}` |
+| qualquer | cabeçalhos acima de 8 KiB | `431`, conexão fechada |
+| qualquer | cabeçalhos não concluídos em 10 s, ou requisição não concluída em 30 s | `408`, conexão fechada |
 
 Uma nota precisa de `title` (de 1 a 100 caracteres) e pode ter `content` (até 10 000 caracteres). Nenhum outro campo é aceito.
 
@@ -262,17 +305,20 @@ Toda resposta, inclusive as de erro, leva os seis cabeçalhos de segurança most
 ### Estrutura do projeto
 
 ```text
-src/app.ts      registra as rotas e monta o servidor
+src/app.ts      registra as rotas e monta o servidor com seus limites
 src/router.ts   busca caminho -> método -> handler (404, 405 + Allow, HEAD)
 src/security.ts cabeçalhos de segurança aplicados a toda resposta
 src/cookies.ts  leitura defensiva do Cookie e Set-Cookie endurecido
 src/sessions.ts armazenamento de sessões no servidor, com expiração
 src/rate-limit.ts rate limiter token bucket por cliente
-src/http.ts     função sendJson (Content-Type e Content-Length explícitos)
+src/http.ts     sendJson, e sendError com id da requisição para erros inesperados
 src/body.ts     readJsonBody: checagens de media type, tamanho e JSON
 src/errors.ts   HttpError: um status e uma mensagem segura para exibir
 src/notes.ts    contratos da nota, validação e armazenamento em memória
-src/server.ts   ponto de entrada: lê HOST/PORT e escuta a porta
+src/logger.ts   logger JSON de uma linha, com saída e relógio injetáveis
+src/config.ts   leitura rigorosa de HOST/PORT
+src/shutdown.ts fechamento controlado com prazo máximo
+src/server.ts   ponto de entrada: configuração, escuta, SIGTERM/SIGINT
 test/           suítes do node:test e o ajudante startTestServer
 assets/         visuais do README e o gerador deles
 ```

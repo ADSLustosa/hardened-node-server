@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { sendError, sendJson } from './http.ts';
+import { pathOf, sendError, sendJson } from './http.ts';
+import type { Logger } from './logger.ts';
 
 export type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
 
@@ -10,7 +11,7 @@ export interface Router {
   handle(req: IncomingMessage, res: ServerResponse): Promise<void>;
 }
 
-export function createRouter(): Router {
+export function createRouter(logger: Logger): Router {
   const routes = new Map<string, Map<string, Handler>>();
 
   function add(method: Method, path: string, handler: Handler): void {
@@ -42,17 +43,11 @@ export function createRouter(): Router {
     try {
       await handler(req, res);
     } catch (error) {
-      sendError(res, error);
+      sendError(req, res, error, logger);
     }
   }
 
   return { add, handle };
-}
-
-function pathOf(url: string | undefined): string {
-  const raw = url ?? '/';
-  const queryStart = raw.indexOf('?');
-  return queryStart === -1 ? raw : raw.slice(0, queryStart);
 }
 
 function allowedMethods(methods: Map<string, Handler>): string {

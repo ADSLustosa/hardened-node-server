@@ -65,7 +65,9 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | Accepts uploads of any size | 16 KiB limit and clear error codes (`413`, `415`, `400`) | ✅ |
 | No protection against login guessing or abuse | Token bucket per client: bursts of 60, then 10 requests per second | ✅ |
 | Session cookies readable by malicious scripts | `__Host-` cookie with `HttpOnly`, `Secure` and `SameSite=Strict` | ✅ |
-| Crashes or hangs under slow attacks | Timeouts and graceful shutdown | ⏳ |
+| Hangs when clients send data very slowly | Slow clients cut off with `408`, oversized headers refused, connections capped | ✅ |
+| Errors print internal details, or nothing useful | Generic `500` with a request id; full details only in the server's JSON log | ✅ |
+| Restarts cut users off mid-request | Graceful shutdown: requests in progress finish before the server stops | ✅ |
 
 ### What it shows about the developer
 
@@ -81,6 +83,8 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | Security headers | CSP, nosniff, no-referrer, CORP, no-store and HSTS on every response, checked by table-driven tests ([#12](https://github.com/ADSLustosa/hardened-node-server/pull/11)) | ✅ |
 | Session management | Opaque 256-bit server-side sessions, id rotation, server-side logout, `__Host-` cookie ([#15](https://github.com/ADSLustosa/hardened-node-server/pull/15)) | ✅ |
 | Abuse protection | Token bucket per client with bounded memory and an injectable clock ([#17](https://github.com/ADSLustosa/hardened-node-server/pull/17)) | ✅ |
+| Operational robustness | Anti-Slowloris timeouts, connection cap and graceful shutdown, tested against a real server process ([#19](https://github.com/ADSLustosa/hardened-node-server/pull/19)) | ✅ |
+| Observability | One-line JSON logs, request ids that link a `500` to its log entry, no query strings in logs ([#19](https://github.com/ADSLustosa/hardened-node-server/pull/19)) | ✅ |
 | DevOps | CI pipeline and hardened container (step 9) | ⏳ |
 
 <details>
@@ -97,6 +101,9 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | **Cookie** | Small piece of data the browser keeps to remember you are logged in |
 | **Rate limiting** | Limiting how many requests one client can make in a period |
 | **Slowloris** | Attack that opens connections and sends data very slowly to exhaust the server |
+| **Timeout** | Maximum time the server waits before giving up on a client |
+| **Structured log** | Record of what happened, written as data (JSON) so tools can search and filter it |
+| **Graceful shutdown** | Stopping the server without cutting off requests that are still being answered |
 | **Signed commit** | Code change digitally signed, proving who wrote it |
 
 </details>
@@ -150,8 +157,15 @@ Each request crosses the layers in order, and each layer can stop it early with 
 | Brute force and abuse | Token bucket per client (60 burst, 10/s) applied before routing → `429` + `Retry-After` | 7 | ✅ |
 | Dodging the limit with a forged client identity | Client key is the socket address; `X-Forwarded-For` is not trusted | 7 | ✅ |
 | Exhausting memory through the limiter itself | Idle buckets evicted first, number of tracked clients capped | 7 | ✅ |
-| Slowloris and slow-body attacks | `headersTimeout`, `requestTimeout`, connection limits | 8 | ⏳ |
-| Information leakage through errors | Centralized error handling, structured JSON logs | 8 | ⏳ |
+| Slowloris (headers sent byte by byte) | `headersTimeout` of 10 s, checked every second → `408` and the connection is closed | 8 | ✅ |
+| Slow-body attacks (R.U.D.Y.) | `requestTimeout` of 30 s → `408`; the aborted request is logged as info, never as an error | 8 | ✅ |
+| Oversized headers | 8 KiB header limit → `431` | 8 | ✅ |
+| Connection exhaustion | At most 1 000 open connections; extra ones are dropped without a response | 8 | ✅ |
+| Information leakage through errors | Generic `500` with a random `requestId`; message and stack only in the server log | 8 | ✅ |
+| Secrets and personal data in logs | The path is logged without its query string; log fields accept only strings, numbers and booleans | 8 | ✅ |
+| Forged log lines (CWE-117) | One JSON object per line; fields cannot overwrite `time`, `level` or `msg` | 8 | ✅ |
+| Requests cut off by a deploy | Graceful shutdown on `SIGTERM` / `SIGINT`: stop accepting, finish in-flight requests, force-close after 10 s | 8 | ✅ |
+| Silent misconfiguration | `HOST` and `PORT` validated at startup; an invalid value stops the server with exit code 1 | 8 | ✅ |
 | Container escape impact | Distroless image, non-root user | 9 | ⏳ |
 
 ## 🧰 Tech decisions
@@ -163,6 +177,7 @@ Each request crosses the layers in order, and each layer can stop it early with 
 | `node:test` as test runner | Built into Node, keeps dev dependencies minimal |
 | Distroless, non-root container | Smaller image, no shell, limited blast radius |
 | pre-commit + gitleaks | Problems are blocked before they reach the history |
+| JSON logs on stdout | Any log platform can filter by field; where logs are stored is the platform's job, not the app's |
 
 ## 📍 Roadmap
 
@@ -175,7 +190,7 @@ Each request crosses the layers in order, and each layer can stop it early with 
 | 5 | Security headers | ✅ [#12](https://github.com/ADSLustosa/hardened-node-server/pull/11) |
 | 6 | Hardened cookies (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ✅ [#15](https://github.com/ADSLustosa/hardened-node-server/pull/15) |
 | 7 | Rate limiter: token bucket, 429 + `Retry-After` | ✅ [#17](https://github.com/ADSLustosa/hardened-node-server/pull/17) |
-| 8 | Robustness: errors, JSON logs, anti-Slowloris timeouts, graceful shutdown | ⏳ |
+| 8 | Robustness: errors, JSON logs, anti-Slowloris timeouts, graceful shutdown | ✅ [#19](https://github.com/ADSLustosa/hardened-node-server/pull/19) |
 | 9 | Tests, CI and rootless distroless Docker image | ⏳ |
 | 10 | Final documentation and v1.0.0 release | ⏳ |
 
@@ -210,7 +225,7 @@ pre-commit install # enables the guards on every commit
 
 npm test           # runs the test suite
 npm run typecheck  # strict type-checking with tsc
-npm start          # http://127.0.0.1:3000 (HOST and PORT can be overridden)
+npm start          # http://127.0.0.1:3000, logs one JSON line per event
 ```
 
 ```console
@@ -234,6 +249,31 @@ $ curl -s -X POST -H 'content-type: application/json' \
 
 TypeScript runs directly on Node 26 (no build step): `tsc` only checks types.
 
+### Configuration
+
+| Variable | Default | Accepted values |
+|---|---|---|
+| `HOST` | `127.0.0.1` | A hostname or an IP address (`0.0.0.0`, `::1`, `localhost`) |
+| `PORT` | `3000` | Digits only, from `0` to `65535` (`0` picks a free port) |
+
+Values such as `PORT=3000abc`, `PORT=1e3` or an empty `PORT=` stop the server at startup instead of being guessed:
+
+```console
+$ PORT=3000abc node src/server.ts
+{"error":"Invalid PORT: expected an integer from 0 to 65535","time":"…","level":"error","msg":"invalid_config"}
+```
+
+### Logs and shutdown
+
+Every event is one JSON line on stdout. `Ctrl+C` (`SIGINT`) or `SIGTERM` lets requests in progress finish before the process exits:
+
+```console
+{"host":"127.0.0.1","port":3000,"time":"…","level":"info","msg":"server_listening"}
+{"method":"GET","path":"/health","status":200,"durationMs":1,"time":"…","level":"info","msg":"request"}
+{"signal":"SIGINT","time":"…","level":"info","msg":"shutdown_started"}
+{"forced":false,"time":"…","level":"info","msg":"shutdown_complete"}
+```
+
 ### Endpoints
 
 | Method | Path | Response |
@@ -254,6 +294,9 @@ TypeScript runs directly on Node 26 (no build step): `tsc` only checks types.
 | any other | `/session` | `405` + `Allow: GET, POST, DELETE, HEAD` |
 | any | unknown path | `404` `{"error":"Not Found"}` |
 | any | any path, client over the limit | `429` `{"error":"Too Many Requests"}` + `Retry-After` (seconds) |
+| any | any path, unexpected server error | `500` `{"error":"Internal Server Error","requestId":"…"}` |
+| any | headers over 8 KiB | `431`, connection closed |
+| any | headers not finished in 10 s, or request not finished in 30 s | `408`, connection closed |
 
 A note needs a `title` (1 to 100 characters) and may have a `content` (up to 10 000 characters). No other field is accepted.
 
@@ -262,17 +305,20 @@ Every response, errors included, carries the six security headers shown above.
 ### Project structure
 
 ```text
-src/app.ts      registers the routes and builds the server
+src/app.ts      registers the routes and builds the server with its limits
 src/router.ts   path -> method -> handler lookup (404, 405 + Allow, HEAD)
 src/security.ts security headers applied to every response
 src/cookies.ts  defensive Cookie parsing and hardened Set-Cookie
 src/sessions.ts server-side session store with expiry
 src/rate-limit.ts token bucket rate limiter per client
-src/http.ts     sendJson helper (explicit Content-Type and Content-Length)
+src/http.ts     sendJson, and sendError with request ids for unexpected errors
 src/body.ts     readJsonBody: media type, size and JSON checks
 src/errors.ts   HttpError: a status plus a message safe to show
 src/notes.ts    note contracts, validation and in-memory store
-src/server.ts   entry point: reads HOST/PORT and listens
+src/logger.ts   one-line JSON logger with an injectable sink and clock
+src/config.ts   strict HOST/PORT parsing
+src/shutdown.ts graceful close with a hard deadline
+src/server.ts   entry point: config, listen, SIGTERM/SIGINT handling
 test/           node:test suites and the startTestServer helper
 assets/         README visuals and their generator
 ```
