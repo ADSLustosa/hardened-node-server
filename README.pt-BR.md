@@ -10,6 +10,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-7%20nativo-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Dependências em produção](https://img.shields.io/badge/depend%C3%AAncias-0-3fb950?style=for-the-badge)
 ![Commits assinados](https://img.shields.io/badge/commits-assinados-6f42c1?style=for-the-badge&logo=git&logoColor=white)
+[![CI](https://img.shields.io/github/actions/workflow/status/ADSLustosa/hardened-node-server/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/ADSLustosa/hardened-node-server/actions/workflows/ci.yml)
 ![Status](https://img.shields.io/badge/status-em%20constru%C3%A7%C3%A3o-d29922?style=for-the-badge)
 
 [English](README.md) · **Português**
@@ -68,6 +69,8 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | Trava quando clientes enviam dados bem devagar | Clientes lentos cortados com `408`, cabeçalhos gigantes recusados, conexões limitadas | ✅ |
 | Erros mostram detalhes internos, ou nada de útil | `500` genérico com um id da requisição; os detalhes ficam só no log JSON do servidor | ✅ |
 | Reiniciar o servidor corta usuários no meio do pedido | Desligamento controlado: as requisições em andamento terminam antes de o servidor parar | ✅ |
+| "Na minha máquina funciona" | Todo pull request passa por verificação de tipos, testes e varredura de segredos no CI; o merge fica bloqueado até tudo passar | ✅ |
+| Roda como um administrador todo-poderoso dentro do contêiner | Imagem mínima, sem shell, com um usuário sem privilégios que não consegue alterar o próprio código | ✅ |
 
 ### O que o projeto mostra sobre o desenvolvedor
 
@@ -85,7 +88,8 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | Proteção contra abuso | Token bucket por cliente com memória limitada e relógio injetável ([#17](https://github.com/ADSLustosa/hardened-node-server/pull/17)) | ✅ |
 | Robustez operacional | Timeouts anti-Slowloris, teto de conexões e desligamento controlado, testados contra um processo real do servidor ([#19](https://github.com/ADSLustosa/hardened-node-server/pull/19)) | ✅ |
 | Observabilidade | Logs JSON de uma linha, ids de requisição que ligam um `500` à sua entrada no log, sem query string nos logs ([#19](https://github.com/ADSLustosa/hardened-node-server/pull/19)) | ✅ |
-| DevOps | Pipeline de CI e contêiner endurecido (etapa 9) | ⏳ |
+| Segurança de CI/CD | Actions fixadas por SHA de commit, permissões só de leitura por job, varredura de segredos no histórico inteiro, status checks obrigatórios ([#21](https://github.com/ADSLustosa/hardened-node-server/pull/21)) | ✅ |
+| Endurecimento de contêiner | Imagem distroless fixada por digest, usuário sem root, sistema de arquivos somente leitura e sem capabilities, verificados por um smoke test no CI ([#21](https://github.com/ADSLustosa/hardened-node-server/pull/21)) | ✅ |
 
 <details>
 <summary><b>📖 Minidicionário</b></summary>
@@ -105,6 +109,9 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | **Log estruturado** | Registro do que aconteceu, escrito como dados (JSON) para que ferramentas possam buscar e filtrar |
 | **Desligamento controlado** | Parar o servidor sem cortar as requisições que ainda estão sendo respondidas |
 | **Commit assinado** | Alteração de código com assinatura digital, que prova quem a escreveu |
+| **CI (integração contínua)** | Robô que confere automaticamente cada mudança proposta antes que ela possa ser aceita |
+| **Contêiner** | Pacote fechado com o programa e tudo de que ele precisa para rodar, igual em qualquer máquina |
+| **Distroless** | Contêiner só com o necessário para o programa rodar: sem shell e sem ferramentas que um atacante pudesse usar |
 
 </details>
 
@@ -166,7 +173,12 @@ Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-
 | Linhas de log forjadas (CWE-117) | Um objeto JSON por linha; os campos não sobrescrevem `time`, `level` nem `msg` | 8 | ✅ |
 | Requisições cortadas por um deploy | Desligamento controlado no `SIGTERM` / `SIGINT`: para de aceitar, termina as requisições em andamento, força o fechamento após 10 s | 8 | ✅ |
 | Configuração errada em silêncio | `HOST` e `PORT` validados na inicialização; um valor inválido impede o servidor de subir, com código de saída 1 | 8 | ✅ |
-| Impacto de fuga do contêiner | Imagem distroless, usuário sem privilégios de root | 9 | ⏳ |
+| Mudanças quebradas ou não verificadas chegando à `main` | O CI roda verificação de tipos, testes, varredura de segredos e smoke test do contêiner em todo PR; os três jobs são status checks obrigatórios | 9 | ✅ |
+| GitHub Actions comprometidas ou com a tag movida | Toda action fixada por SHA de commit; o Dependabot propõe atualizações após 7 dias de espera | 9 | ✅ |
+| Token do CI abusado por um passo malicioso | `permissions: {}` por padrão, permissões só de leitura por job, token não gravado pelo checkout, só `pull_request` (nunca `pull_request_target`) | 9 | ✅ |
+| Imagem base adulterada ou trocada em silêncio | `gcr.io/distroless/nodejs26-debian13:nonroot` fixada por digest; o Dependabot acompanha | 9 | ✅ |
+| Impacto de fuga do contêiner | Imagem distroless sem shell nem gerenciador de pacotes; roda como `65532:65532`; código pertence ao root e o processo não consegue alterá-lo | 9 | ✅ |
+| Segredos vazando para dentro da imagem | `.dockerignore` em lista de permitidos: só `package.json` e `src/` entram no build | 9 | ✅ |
 
 ## 🧰 Decisões técnicas
 
@@ -191,7 +203,7 @@ Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-
 | 6 | Cookies protegidos (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ✅ [#15](https://github.com/ADSLustosa/hardened-node-server/pull/15) |
 | 7 | Rate limiter: token bucket, 429 + `Retry-After` | ✅ [#17](https://github.com/ADSLustosa/hardened-node-server/pull/17) |
 | 8 | Robustez: erros, logs JSON, timeouts anti-Slowloris, desligamento controlado | ✅ [#19](https://github.com/ADSLustosa/hardened-node-server/pull/19) |
-| 9 | Testes, CI e imagem Docker distroless sem root | ⏳ |
+| 9 | Testes, CI e imagem Docker distroless sem root | ✅ [#21](https://github.com/ADSLustosa/hardened-node-server/pull/21) |
 | 10 | Documentação final e release v1.0.0 | ⏳ |
 
 O progresso é acompanhado na [milestone `v1.0.0`](https://github.com/ADSLustosa/hardened-node-server/milestones).
@@ -208,6 +220,7 @@ Já aplicados hoje:
 - **Dependabot** semanal, com espera de 7 dias e atualizações major em PRs separados
 - **Barreiras no pre-commit:** varredura de segredos (gitleaks), detecção de chave privada, validação de JSON/YAML, todas fixadas por SHA de commit
 - **`main` protegida:** commits assinados, só pull requests, sem force push e sem exclusão
+- **Checks de CI obrigatórios:** *Typecheck and tests*, *Secret scan* e *Container smoke test* precisam passar antes do merge
 
 ## 🚀 Como começar
 
@@ -248,6 +261,18 @@ $ curl -s -X POST -H 'content-type: application/json' \
 ```
 
 O TypeScript roda direto no Node 26 (sem etapa de build): o `tsc` só verifica os tipos.
+
+### Rodar em contêiner
+
+```bash
+docker build --tag hardened-node-server .
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --publish 127.0.0.1:3000:3000 hardened-node-server
+
+./scripts/container-smoke.sh   # monta a imagem e confere como ela roda
+```
+
+A imagem é distroless (sem shell) e roda com o usuário `65532`. Dentro do contêiner, o `HOST` padrão é `0.0.0.0`; o `--publish 127.0.0.1:…` deixa a porta acessível só nesta máquina. O `docker stop` dispara o desligamento controlado e sai com código 0.
 
 ### Configuração
 
@@ -320,6 +345,10 @@ src/config.ts   leitura rigorosa de HOST/PORT
 src/shutdown.ts fechamento controlado com prazo máximo
 src/server.ts   ponto de entrada: configuração, escuta, SIGTERM/SIGINT
 test/           suítes do node:test e o ajudante startTestServer
+scripts/        container-smoke.sh: monta a imagem e confere como ela roda
+Dockerfile      imagem distroless, sem root, fixada por digest
+.dockerignore   lista de permitidos do que entra no build da imagem
+.github/        workflow de CI e configuração do Dependabot
 assets/         visuais do README e o gerador deles
 ```
 

@@ -10,6 +10,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-7%20native-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Runtime dependencies](https://img.shields.io/badge/runtime%20deps-0-3fb950?style=for-the-badge)
 ![Signed commits](https://img.shields.io/badge/commits-signed-6f42c1?style=for-the-badge&logo=git&logoColor=white)
+[![CI](https://img.shields.io/github/actions/workflow/status/ADSLustosa/hardened-node-server/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/ADSLustosa/hardened-node-server/actions/workflows/ci.yml)
 ![Status](https://img.shields.io/badge/status-in%20progress-d29922?style=for-the-badge)
 
 **English** · [Português](README.pt-BR.md)
@@ -68,6 +69,8 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | Hangs when clients send data very slowly | Slow clients cut off with `408`, oversized headers refused, connections capped | ✅ |
 | Errors print internal details, or nothing useful | Generic `500` with a request id; full details only in the server's JSON log | ✅ |
 | Restarts cut users off mid-request | Graceful shutdown: requests in progress finish before the server stops | ✅ |
+| "It works on my machine" | Every pull request is type-checked, tested and scanned for secrets by CI; merging is blocked until all checks pass | ✅ |
+| Runs as an all-powerful admin inside its container | Minimal image with no shell, running as an unprivileged user that cannot change its own code | ✅ |
 
 ### What it shows about the developer
 
@@ -85,7 +88,8 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | Abuse protection | Token bucket per client with bounded memory and an injectable clock ([#17](https://github.com/ADSLustosa/hardened-node-server/pull/17)) | ✅ |
 | Operational robustness | Anti-Slowloris timeouts, connection cap and graceful shutdown, tested against a real server process ([#19](https://github.com/ADSLustosa/hardened-node-server/pull/19)) | ✅ |
 | Observability | One-line JSON logs, request ids that link a `500` to its log entry, no query strings in logs ([#19](https://github.com/ADSLustosa/hardened-node-server/pull/19)) | ✅ |
-| DevOps | CI pipeline and hardened container (step 9) | ⏳ |
+| CI/CD security | Actions pinned by commit SHA, read-only permissions per job, secret scanning over the full history, required status checks ([#21](https://github.com/ADSLustosa/hardened-node-server/pull/21)) | ✅ |
+| Container hardening | Distroless image pinned by digest, non-root user, read-only filesystem and no capabilities, checked by a smoke test in CI ([#21](https://github.com/ADSLustosa/hardened-node-server/pull/21)) | ✅ |
 
 <details>
 <summary><b>📖 Mini dictionary</b></summary>
@@ -105,6 +109,9 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | **Structured log** | Record of what happened, written as data (JSON) so tools can search and filter it |
 | **Graceful shutdown** | Stopping the server without cutting off requests that are still being answered |
 | **Signed commit** | Code change digitally signed, proving who wrote it |
+| **CI (continuous integration)** | Robot that checks every proposed change automatically before it can be accepted |
+| **Container** | Sealed package with the program and everything it needs to run, the same on any machine |
+| **Distroless** | Container with only the program's runtime: no shell and no system tools an attacker could use |
 
 </details>
 
@@ -166,7 +173,12 @@ Each request crosses the layers in order, and each layer can stop it early with 
 | Forged log lines (CWE-117) | One JSON object per line; fields cannot overwrite `time`, `level` or `msg` | 8 | ✅ |
 | Requests cut off by a deploy | Graceful shutdown on `SIGTERM` / `SIGINT`: stop accepting, finish in-flight requests, force-close after 10 s | 8 | ✅ |
 | Silent misconfiguration | `HOST` and `PORT` validated at startup; an invalid value stops the server with exit code 1 | 8 | ✅ |
-| Container escape impact | Distroless image, non-root user | 9 | ⏳ |
+| Unverified or broken changes reaching `main` | CI runs typecheck, tests, secret scanning and a container smoke test on every PR; all three jobs are required status checks | 9 | ✅ |
+| Compromised or retagged GitHub Actions | Every action pinned by commit SHA; Dependabot proposes updates after a 7-day cooldown | 9 | ✅ |
+| A CI token abused by a malicious step | `permissions: {}` by default, read-only grants per job, token not persisted by checkout, `pull_request` only (never `pull_request_target`) | 9 | ✅ |
+| Tampered or silently changed base image | `gcr.io/distroless/nodejs26-debian13:nonroot` pinned by digest; Dependabot watches it | 9 | ✅ |
+| Container escape impact | Distroless image without shell or package manager; runs as `65532:65532`; code owned by root and not writable by the process | 9 | ✅ |
+| Secrets leaking into the image | Allowlist `.dockerignore`: only `package.json` and `src/` enter the build | 9 | ✅ |
 
 ## 🧰 Tech decisions
 
@@ -191,7 +203,7 @@ Each request crosses the layers in order, and each layer can stop it early with 
 | 6 | Hardened cookies (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ✅ [#15](https://github.com/ADSLustosa/hardened-node-server/pull/15) |
 | 7 | Rate limiter: token bucket, 429 + `Retry-After` | ✅ [#17](https://github.com/ADSLustosa/hardened-node-server/pull/17) |
 | 8 | Robustness: errors, JSON logs, anti-Slowloris timeouts, graceful shutdown | ✅ [#19](https://github.com/ADSLustosa/hardened-node-server/pull/19) |
-| 9 | Tests, CI and rootless distroless Docker image | ⏳ |
+| 9 | Tests, CI and rootless distroless Docker image | ✅ [#21](https://github.com/ADSLustosa/hardened-node-server/pull/21) |
 | 10 | Final documentation and v1.0.0 release | ⏳ |
 
 Progress is tracked in the [`v1.0.0` milestone](https://github.com/ADSLustosa/hardened-node-server/milestones).
@@ -208,6 +220,7 @@ Already enforced today:
 - **Dependabot** weekly, with a 7-day cooldown and major updates in separate PRs
 - **pre-commit guards:** secret scanning (gitleaks), private key detection, JSON/YAML validation, all pinned by commit SHA
 - **Protected `main`:** signed commits, pull requests only, no force pushes, no deletion
+- **Required CI checks:** *Typecheck and tests*, *Secret scan* and *Container smoke test* must pass before merging
 
 ## 🚀 Getting started
 
@@ -248,6 +261,18 @@ $ curl -s -X POST -H 'content-type: application/json' \
 ```
 
 TypeScript runs directly on Node 26 (no build step): `tsc` only checks types.
+
+### Run in a container
+
+```bash
+docker build --tag hardened-node-server .
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --publish 127.0.0.1:3000:3000 hardened-node-server
+
+./scripts/container-smoke.sh   # builds the image and checks how it runs
+```
+
+The image is distroless (no shell) and runs as user `65532`. Inside the container `HOST` defaults to `0.0.0.0`; `--publish 127.0.0.1:…` keeps the port reachable only from this machine. `docker stop` triggers the graceful shutdown and exits with code 0.
 
 ### Configuration
 
@@ -320,6 +345,10 @@ src/config.ts   strict HOST/PORT parsing
 src/shutdown.ts graceful close with a hard deadline
 src/server.ts   entry point: config, listen, SIGTERM/SIGINT handling
 test/           node:test suites and the startTestServer helper
+scripts/        container-smoke.sh: builds the image and checks how it runs
+Dockerfile      distroless, non-root runtime image pinned by digest
+.dockerignore   allowlist of what enters the image build
+.github/        CI workflow and Dependabot configuration
 assets/         README visuals and their generator
 ```
 
