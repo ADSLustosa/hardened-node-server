@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { connect } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import { createApp, type AppOptions } from '../src/app.ts';
 import type { Logger } from '../src/logger.ts';
@@ -25,6 +26,47 @@ export async function startTestServer(options: AppOptions = {}): Promise<TestSer
         server.close((err) => (err ? reject(err) : resolve()));
       }),
   };
+}
+
+export interface RawResult {
+  response: string;
+  elapsedMs: number;
+  reset: boolean;
+}
+
+export interface FollowUp {
+  afterMs: number;
+  payload: string;
+}
+
+export function rawRequest(baseUrl: string, payload: string, followUp?: FollowUp): Promise<RawResult> {
+  const { hostname, port } = new URL(baseUrl);
+  const startedAt = performance.now();
+
+  return new Promise((resolve, reject) => {
+    const socket = connect(Number(port), hostname, () => {
+      socket.write(payload);
+      if (followUp !== undefined) {
+        setTimeout(() => socket.write(followUp.payload), followUp.afterMs);
+      }
+    });
+    let response = '';
+    let reset = false;
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk: string) => {
+      response += chunk;
+    });
+    socket.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ECONNRESET') {
+        reset = true;
+        return;
+      }
+      reject(error);
+    });
+    socket.on('close', () => {
+      resolve({ response, elapsedMs: performance.now() - startedAt, reset });
+    });
+  });
 }
 
 export async function waitFor(condition: () => boolean, timeoutMs = 1_000): Promise<void> {
