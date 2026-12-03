@@ -28,6 +28,11 @@ export function sendError(
 ): void {
   const where = { method: req.method ?? 'UNKNOWN', path: pathOf(req.url) };
 
+  if (res.destroyed) {
+    logger.info('request_aborted', where);
+    return;
+  }
+
   if (res.headersSent) {
     logger.error('error_after_headers_sent', { ...where, error: describe(error) });
     res.destroy();

@@ -10,10 +10,29 @@ import { createRouter } from './router.ts';
 import { applySecurityHeaders } from './security.ts';
 import { createSessionStore, SESSION_COOKIE, SESSION_TTL_SECONDS } from './sessions.ts';
 
+export interface ServerLimits {
+  headersTimeoutMs: number;
+  requestTimeoutMs: number;
+  keepAliveTimeoutMs: number;
+  checkIntervalMs: number;
+  maxHeaderBytes: number;
+  maxConnections: number;
+}
+
+export const DEFAULT_SERVER_LIMITS: ServerLimits = {
+  headersTimeoutMs: 10_000,
+  requestTimeoutMs: 30_000,
+  keepAliveTimeoutMs: 5_000,
+  checkIntervalMs: 1_000,
+  maxHeaderBytes: 8 * 1024,
+  maxConnections: 1_000,
+};
+
 export interface AppOptions {
   rateLimit?: RateLimitOptions;
   now?: () => number;
   logger?: Logger;
+  limits?: Partial<ServerLimits>;
 }
 
 function sessionIdFrom(req: IncomingMessage): string | undefined {
@@ -22,6 +41,7 @@ function sessionIdFrom(req: IncomingMessage): string | undefined {
 
 export function createApp(options: AppOptions = {}): Server {
   const logger = options.logger ?? createLogger();
+  const limits: ServerLimits = { ...DEFAULT_SERVER_LIMITS, ...options.limits };
   const router = createRouter(logger);
   const notes = createNoteStore();
   const sessions = createSessionStore();
@@ -60,26 +80,39 @@ export function createApp(options: AppOptions = {}): Server {
     sendNoContent(res);
   });
 
-  return createServer((req, res) => {
-    const startedAt = performance.now();
-    res.once('finish', () => {
-      logger.info('request', {
-        method: req.method ?? 'UNKNOWN',
-        path: pathOf(req.url),
-        status: res.statusCode,
-        durationMs: Math.round(performance.now() - startedAt),
+  const server = createServer(
+    {
+      headersTimeout: limits.headersTimeoutMs,
+      requestTimeout: limits.requestTimeoutMs,
+      connectionsCheckingInterval: limits.checkIntervalMs,
+      maxHeaderSize: limits.maxHeaderBytes,
+    },
+    (req, res) => {
+      const startedAt = performance.now();
+      res.once('finish', () => {
+        logger.info('request', {
+          method: req.method ?? 'UNKNOWN',
+          path: pathOf(req.url),
+          status: res.statusCode,
+          durationMs: Math.round(performance.now() - startedAt),
+        });
       });
-    });
 
-    applySecurityHeaders(res);
+      applySecurityHeaders(res);
 
-    const verdict = limiter.take(req.socket.remoteAddress ?? 'unknown');
-    if (!verdict.allowed) {
-      res.setHeader('Retry-After', String(verdict.retryAfterSeconds));
-      sendJson(res, 429, { error: 'Too Many Requests' });
-      return;
-    }
+      const verdict = limiter.take(req.socket.remoteAddress ?? 'unknown');
+      if (!verdict.allowed) {
+        res.setHeader('Retry-After', String(verdict.retryAfterSeconds));
+        sendJson(res, 429, { error: 'Too Many Requests' });
+        return;
+      }
 
-    void router.handle(req, res);
-  });
+      void router.handle(req, res);
+    },
+  );
+
+  server.keepAliveTimeout = limits.keepAliveTimeoutMs;
+  server.maxConnections = limits.maxConnections;
+
+  return server;
 }
