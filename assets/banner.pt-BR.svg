@@ -20,19 +20,19 @@
 <text x="447" y="272" font-family="'Segoe UI', Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#e6edf3" text-anchor="middle">0 dependências</text>
 <rect x="532.4000000000001" y="250" width="173" height="34" rx="17" fill="#0f1a2e" stroke="#3fb950" stroke-opacity="0.55"/>
 <text x="619" y="272" font-family="'Segoe UI', Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#e6edf3" text-anchor="middle">defesa em camadas</text>
-<rect x="717.2" y="250" width="156" height="34" rx="17" fill="#0f1a2e" stroke="#3fb950" stroke-opacity="0.55"/>
-<text x="795" y="272" font-family="'Segoe UI', Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#e6edf3" text-anchor="middle">etapa por etapa</text>
-<circle cx="1105" cy="180" r="160" fill="none" stroke="#3fb950" stroke-opacity="0.25" stroke-width="2" stroke-dasharray="none"/>
+<rect x="717.2" y="250" width="80" height="34" rx="17" fill="#0f1a2e" stroke="#3fb950" stroke-opacity="0.55"/>
+<text x="757" y="272" font-family="'Segoe UI', Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#e6edf3" text-anchor="middle">v1.0.0</text>
+<circle cx="1105" cy="180" r="160" fill="none" stroke="#3fb950" stroke-opacity="0.25" stroke-width="2"/>
 <text x="1105" y="34" font-family="'Cascadia Code', 'Ubuntu Mono', Consolas, monospace" font-size="11" fill="#9fb3c8" text-anchor="middle">timeouts</text>
-<circle cx="1105" cy="180" r="140" fill="none" stroke="#58a6ff" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="6 6"/>
+<circle cx="1105" cy="180" r="140" fill="none" stroke="#58a6ff" stroke-opacity="0.35" stroke-width="2"/>
 <text x="1105" y="54" font-family="'Cascadia Code', 'Ubuntu Mono', Consolas, monospace" font-size="11" fill="#9fb3c8" text-anchor="middle">rate limit</text>
-<circle cx="1105" cy="180" r="120" fill="none" stroke="#3fb950" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="none"/>
+<circle cx="1105" cy="180" r="120" fill="none" stroke="#3fb950" stroke-opacity="0.45" stroke-width="2"/>
 <text x="1105" y="74" font-family="'Cascadia Code', 'Ubuntu Mono', Consolas, monospace" font-size="11" fill="#9fb3c8" text-anchor="middle">router</text>
-<circle cx="1105" cy="180" r="100" fill="none" stroke="#58a6ff" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="6 6"/>
+<circle cx="1105" cy="180" r="100" fill="none" stroke="#58a6ff" stroke-opacity="0.55" stroke-width="2"/>
 <text x="1105" y="94" font-family="'Cascadia Code', 'Ubuntu Mono', Consolas, monospace" font-size="11" fill="#9fb3c8" text-anchor="middle">body limits</text>
-<circle cx="1105" cy="180" r="80" fill="none" stroke="#3fb950" stroke-opacity="0.65" stroke-width="2" stroke-dasharray="none"/>
+<circle cx="1105" cy="180" r="80" fill="none" stroke="#3fb950" stroke-opacity="0.65" stroke-width="2"/>
 <text x="1105" y="114" font-family="'Cascadia Code', 'Ubuntu Mono', Consolas, monospace" font-size="11" fill="#9fb3c8" text-anchor="middle">headers</text>
-<circle cx="1105" cy="180" r="60" fill="none" stroke="#58a6ff" stroke-opacity="0.75" stroke-width="2" stroke-dasharray="6 6"/>
+<circle cx="1105" cy="180" r="60" fill="none" stroke="#58a6ff" stroke-opacity="0.75" stroke-width="2"/>
 <text x="1105" y="134" font-family="'Cascadia Code', 'Ubuntu Mono', Consolas, monospace" font-size="11" fill="#9fb3c8" text-anchor="middle">cookies</text>
 <circle cx="1105" cy="180" r="44" fill="url(#shield)"/>
 <text x="1105" y="185" font-family="'Segoe UI', Ubuntu, 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="700" fill="#0b1220" text-anchor="middle">seu código</text>

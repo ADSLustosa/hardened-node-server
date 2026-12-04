@@ -32,9 +32,9 @@ TEXTS = {
     "en": {
         "tagline": "Production-minded HTTP server in pure Node.js",
         "sub": "no frameworks · zero runtime dependencies · secure by default",
-        "pills": ["node:http only", "0 runtime deps", "defense in depth", "built step by step"],
+        "pills": ["node:http only", "0 runtime deps", "defense in depth", "v1.0.0"],
         "core": "your code",
-        "pipeline_title": "Target request pipeline (v1.0.0)",
+        "pipeline_title": "Request pipeline (v1.0.0)",
         "shipped": "shipped",
         "planned": "planned",
         "client": "Client",
@@ -52,9 +52,9 @@ TEXTS = {
     "pt-BR": {
         "tagline": "Servidor HTTP pronto para produção em Node.js puro",
         "sub": "sem frameworks · zero dependências em produção · seguro por padrão",
-        "pills": ["só node:http", "0 dependências", "defesa em camadas", "etapa por etapa"],
+        "pills": ["só node:http", "0 dependências", "defesa em camadas", "v1.0.0"],
         "core": "seu código",
-        "pipeline_title": "Caminho da requisição planejado (v1.0.0)",
+        "pipeline_title": "Caminho da requisição (v1.0.0)",
         "shipped": "entregue",
         "planned": "planejado",
         "client": "Cliente",
@@ -124,7 +124,7 @@ def banner(lang: str) -> str:
         r = 160 - i * 20
         opacity = 0.25 + i * 0.1
         parts.append(
-            f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{BLUE if i % 2 else GREEN}" stroke-opacity="{opacity:.2f}" stroke-width="2" stroke-dasharray="{"6 6" if i % 2 else "none"}"/>'
+            f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{BLUE if i % 2 else GREEN}" stroke-opacity="{opacity:.2f}" stroke-width="2"/>'
         )
         parts.append(
             f'<text x="{cx}" y="{cy - r + 14}" font-family="{MONO}" font-size="11" fill="{MUTED}" text-anchor="middle">{label}</text>'
@@ -182,14 +182,20 @@ def pipeline(lang: str) -> str:
         f'<text x="20" y="44" font-family="{FONT}" font-size="22" font-weight="700" fill="{TEXT}">{escape(t["pipeline_title"])}</text>',
     ]
 
-    # Legend.
-    lx = w - 270
+    # Legend: the "planned" key only appears while some box is still planned.
+    all_shipped = all(
+        int(n) in SHIPPED_STEPS for stage in s for n in str(stage[0]).split("·")
+    )
+    lx = w - 140 if all_shipped else w - 270
     parts += [
         f'<line x1="{lx}" y1="38" x2="{lx + 34}" y2="38" stroke="{GREEN}" stroke-width="3"/>',
         f'<text x="{lx + 42}" y="43" font-family="{FONT}" font-size="14" fill="{MUTED}">{escape(t["shipped"])}</text>',
-        f'<line x1="{lx + 130}" y1="38" x2="{lx + 164}" y2="38" stroke="{BLUE}" stroke-width="3" stroke-dasharray="7 5"/>',
-        f'<text x="{lx + 172}" y="43" font-family="{FONT}" font-size="14" fill="{MUTED}">{escape(t["planned"])}</text>',
     ]
+    if not all_shipped:
+        parts += [
+            f'<line x1="{lx + 130}" y1="38" x2="{lx + 164}" y2="38" stroke="{BLUE}" stroke-width="3" stroke-dasharray="7 5"/>',
+            f'<text x="{lx + 172}" y="43" font-family="{FONT}" font-size="14" fill="{MUTED}">{escape(t["planned"])}</text>',
+        ]
 
     # Row 1: client -> 3 stages.
     x = 20
