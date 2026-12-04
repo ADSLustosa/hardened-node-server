@@ -11,21 +11,22 @@
 ![Dependências em produção](https://img.shields.io/badge/depend%C3%AAncias-0-3fb950?style=for-the-badge)
 ![Commits assinados](https://img.shields.io/badge/commits-assinados-6f42c1?style=for-the-badge&logo=git&logoColor=white)
 [![CI](https://img.shields.io/github/actions/workflow/status/ADSLustosa/hardened-node-server/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/ADSLustosa/hardened-node-server/actions/workflows/ci.yml)
-![Status](https://img.shields.io/badge/status-em%20constru%C3%A7%C3%A3o-d29922?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-est%C3%A1vel-3fb950?style=for-the-badge)
 
 [English](README.md) · **Português**
 
 [Em linguagem simples](#-em-linguagem-simples) ·
 [Visão geral](#-visão-geral) ·
-[Arquitetura](#-arquitetura-planejada) ·
+[Arquitetura](#-arquitetura) ·
 [Modelo de segurança](#-modelo-de-segurança) ·
 [Roadmap](#-roadmap) ·
-[Como começar](#-como-começar)
+[Como começar](#-como-começar) ·
+[Changelog](CHANGELOG.md)
 
 </div>
 
 > [!NOTE]
-> **Construído em público, etapa por etapa.** Este README separa o que já foi **entregue** (✅, com merge e evidência) do que está **planejado** (⏳). Nada é descrito como pronto antes do merge.
+> **A v1.0.0 foi lançada.** As dez etapas do roadmap foram construídas em público, cada uma com merge por pull request e testes como evidência. Cada ✅ abaixo leva à mudança que o comprova. Veja o [changelog](CHANGELOG.md) (em inglês) e as [notas da release](https://github.com/ADSLustosa/hardened-node-server/releases/tag/v1.0.0).
 
 ---
 
@@ -129,13 +130,13 @@ O `hardened-node-server` é um servidor HTTP pensado para produção, construíd
 - **Explícito em vez de mágico.** Todo comportamento está visível no código, sem middleware escondido.
 - **Provar, depois documentar.** Um recurso só aparece aqui depois do merge, com testes ou evidência.
 
-## 🧱 Arquitetura planejada
+## 🧱 Arquitetura
 
 <div align="center">
-<img src="assets/pipeline.pt-BR.svg" alt="Caminho da requisição planejado: cliente, timeouts do socket, rate limiter, roteador, limites do corpo, handler, headers e cookies, resposta" width="100%">
+<img src="assets/pipeline.pt-BR.svg" alt="Caminho da requisição: cliente, timeouts do socket, rate limiter, roteador, limites do corpo, handler, headers e cookies, resposta" width="100%">
 </div>
 
-Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-la cedo com o código de status adequado. As caixas tracejadas estão planejadas e ficam sólidas conforme cada etapa é entregue. O diagrama é gerado por [`assets/generate.py`](assets/generate.py).
+Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-la cedo com o código de status adequado. Todas as caixas estão entregues e cobertas por testes. O diagrama é gerado por [`assets/generate.py`](assets/generate.py).
 
 ## 🔐 Modelo de segurança
 
@@ -199,14 +200,14 @@ Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-
 | 2 | Servidor mínimo (TypeScript com type stripping nativo) | ✅ [#6](https://github.com/ADSLustosa/hardened-node-server/pull/6) |
 | 3 | Roteador: 404/405 com `Allow` | ✅ [#8](https://github.com/ADSLustosa/hardened-node-server/pull/8) |
 | 4 | Corpo da requisição: limites e validação (413/415/400) | ✅ [#10](https://github.com/ADSLustosa/hardened-node-server/pull/10) |
-| 5 | Cabeçalhos de segurança | ✅ [#12](https://github.com/ADSLustosa/hardened-node-server/pull/11) |
+| 5 | Cabeçalhos de segurança | ✅ [#11](https://github.com/ADSLustosa/hardened-node-server/pull/11) |
 | 6 | Cookies protegidos (`HttpOnly`, `Secure`, `SameSite`, `__Host-`) | ✅ [#15](https://github.com/ADSLustosa/hardened-node-server/pull/15) |
 | 7 | Rate limiter: token bucket, 429 + `Retry-After` | ✅ [#17](https://github.com/ADSLustosa/hardened-node-server/pull/17) |
 | 8 | Robustez: erros, logs JSON, timeouts anti-Slowloris, desligamento controlado | ✅ [#19](https://github.com/ADSLustosa/hardened-node-server/pull/19) |
 | 9 | Testes, CI e imagem Docker distroless sem root | ✅ [#21](https://github.com/ADSLustosa/hardened-node-server/pull/21) |
-| 10 | Documentação final e release v1.0.0 | ⏳ |
+| 10 | Documentação final e release v1.0.0 | ✅ [#23](https://github.com/ADSLustosa/hardened-node-server/pull/23) · [v1.0.0](https://github.com/ADSLustosa/hardened-node-server/releases/tag/v1.0.0) |
 
-O progresso é acompanhado na [milestone `v1.0.0`](https://github.com/ADSLustosa/hardened-node-server/milestones).
+As dez etapas foram acompanhadas na [milestone `v1.0.0`](https://github.com/ADSLustosa/hardened-node-server/milestones?state=closed). O histórico de versões está no [changelog](CHANGELOG.md).
 
 ## ✅ Padrões do repositório
 
