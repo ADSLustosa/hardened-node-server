@@ -84,7 +84,7 @@ Muitos vazamentos de dados não vêm de hackers geniais, e sim de **configuraç�
 | Testes automatizados | Suíte com `node:test`, prova vermelha e teste de regressão de segurança ([#6](https://github.com/ADSLustosa/hardened-node-server/pull/6)) | ✅ |
 | Fundamentos de HTTP | Roteador com `404`, `405` + `Allow` e `HEAD` conforme a RFC 9110, testes escritos antes ([#8](https://github.com/ADSLustosa/hardened-node-server/pull/8)) | ✅ |
 | Tratamento de entrada | Limites do corpo checados antes e durante a leitura, lista de campos permitidos, ids impossíveis de adivinhar ([#10](https://github.com/ADSLustosa/hardened-node-server/pull/10)) | ✅ |
-| Cabeçalhos de segurança | CSP, nosniff, no-referrer, CORP, no-store e HSTS em toda resposta, verificados por testes orientados a tabela ([#12](https://github.com/ADSLustosa/hardened-node-server/pull/11)) | ✅ |
+| Cabeçalhos de segurança | CSP, nosniff, no-referrer, CORP, no-store e HSTS em toda resposta, verificados por testes orientados a tabela ([#11](https://github.com/ADSLustosa/hardened-node-server/pull/11)) | ✅ |
 | Gestão de sessões | Sessões opacas de 256 bits no servidor, rotação do id, encerramento no servidor, cookie `__Host-` ([#15](https://github.com/ADSLustosa/hardened-node-server/pull/15)) | ✅ |
 | Proteção contra abuso | Token bucket por cliente com memória limitada e relógio injetável ([#17](https://github.com/ADSLustosa/hardened-node-server/pull/17)) | ✅ |
 | Robustez operacional | Timeouts anti-Slowloris, teto de conexões e desligamento controlado, testados contra um processo real do servidor ([#19](https://github.com/ADSLustosa/hardened-node-server/pull/19)) | ✅ |

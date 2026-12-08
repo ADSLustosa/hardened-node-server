@@ -84,7 +84,7 @@ Many data leaks do not come from brilliant hackers but from **default settings n
 | Automated testing | `node:test` suite with a red proof and a security regression test ([#6](https://github.com/ADSLustosa/hardened-node-server/pull/6)) | ✅ |
 | HTTP fundamentals | Router with `404`, `405` + `Allow` and `HEAD` per RFC 9110, tests written first ([#8](https://github.com/ADSLustosa/hardened-node-server/pull/8)) | ✅ |
 | Input handling | Body limits checked before and while reading, field allowlist, unguessable ids ([#10](https://github.com/ADSLustosa/hardened-node-server/pull/10)) | ✅ |
-| Security headers | CSP, nosniff, no-referrer, CORP, no-store and HSTS on every response, checked by table-driven tests ([#12](https://github.com/ADSLustosa/hardened-node-server/pull/11)) | ✅ |
+| Security headers | CSP, nosniff, no-referrer, CORP, no-store and HSTS on every response, checked by table-driven tests ([#11](https://github.com/ADSLustosa/hardened-node-server/pull/11)) | ✅ |
 | Session management | Opaque 256-bit server-side sessions, id rotation, server-side logout, `__Host-` cookie ([#15](https://github.com/ADSLustosa/hardened-node-server/pull/15)) | ✅ |
 | Abuse protection | Token bucket per client with bounded memory and an injectable clock ([#17](https://github.com/ADSLustosa/hardened-node-server/pull/17)) | ✅ |
 | Operational robustness | Anti-Slowloris timeouts, connection cap and graceful shutdown, tested against a real server process ([#19](https://github.com/ADSLustosa/hardened-node-server/pull/19)) | ✅ |
