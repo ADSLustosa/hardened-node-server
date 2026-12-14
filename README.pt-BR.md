@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.pt-BR.svg" alt="hardened-node-server: servidor HTTP pronto para produção em Node.js puro" width="100%">
+<img src="assets/banner.pt-BR.svg" alt="hardened-node-server: servidor HTTP em Node.js puro que barra requisições ruins antes do seu código. Um log de requisições mostra um GET atendido com 200 depois de seis camadas, uma rajada recusada com 429 e um cliente lento cortado com 408." width="100%">
 
 <br>
 
@@ -133,10 +133,12 @@ O `hardened-node-server` é um servidor HTTP pensado para produção, construíd
 ## 🧱 Arquitetura
 
 <div align="center">
-<img src="assets/pipeline.pt-BR.svg" alt="Caminho da requisição: cliente, timeouts do socket, rate limiter, roteador, limites do corpo, handler, headers e cookies, resposta" width="100%">
+<img src="assets/how-it-works.pt-BR.svg" alt="Como funciona: a requisição atravessa os timeouts, o rate limiter, o roteador e os limites do corpo. A primeira camada que a recusa responde com o código de status certo: 429 para uma rajada, 408 para um cliente lento. Uma requisição que passa pelas seis camadas é atendida com 200 e seis cabeçalhos de segurança. Toda resposta vira uma linha de log em JSON." width="100%">
 </div>
 
-Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-la cedo com o código de status adequado. Todas as caixas estão entregues e cobertas por testes. O diagrama é gerado por [`assets/generate.py`](assets/generate.py).
+Cada requisição atravessa as camadas em ordem, e cada camada pode interrompê-la cedo com o código de status adequado. O diagrama mostra os três desfechos em sequência e para na requisição atendida. Todas as camadas estão entregues e cobertas por testes.
+
+Os dois visuais do README são gerados por [`tools/brand/build.ts`](tools/brand/build.ts) com `npm run brand`, e o CI falha se os SVGs commitados forem diferentes do que o gerador produz.
 
 ## 🔐 Modelo de segurança
 
@@ -222,6 +224,7 @@ Já aplicados hoje:
 - **Barreiras no pre-commit:** varredura de segredos (gitleaks), detecção de chave privada, validação de JSON/YAML, todas fixadas por SHA de commit
 - **`main` protegida:** commits assinados, só pull requests, sem force push e sem exclusão
 - **Checks de CI obrigatórios:** *Typecheck and tests*, *Secret scan* e *Container smoke test* precisam passar antes do merge
+- **Visuais do README reproduzíveis:** o CI gera os SVGs de novo e falha se forem diferentes dos commitados
 
 ## 🚀 Como começar
 
@@ -240,6 +243,7 @@ pre-commit install # ativa as barreiras em todo commit
 npm test           # roda a suíte de testes
 npm run typecheck  # verificação rigorosa de tipos com o tsc
 npm start          # http://127.0.0.1:3000, registra uma linha JSON por evento
+npm run brand      # gera de novo os visuais do README em assets/
 ```
 
 ```console
@@ -350,7 +354,8 @@ scripts/        container-smoke.sh: monta a imagem e confere como ela roda
 Dockerfile      imagem distroless, sem root, fixada por digest
 .dockerignore   lista de permitidos do que entra no build da imagem
 .github/        workflow de CI e configuração do Dependabot
-assets/         visuais do README e o gerador deles
+tools/brand/    gerador dos visuais do README (TypeScript) e as fontes embutidas
+assets/         visuais gerados do README: edite o gerador, nunca os SVGs
 ```
 
 ## 🔁 Fluxo de desenvolvimento
