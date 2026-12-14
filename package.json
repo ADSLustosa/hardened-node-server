@@ -1,6 +1,6 @@
 {
   "name": "hardened-node-server",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Production-minded HTTP server in pure Node.js: no frameworks, zero runtime dependencies, secure by default.",
   "license": "MIT",
   "author": "ADSLustosa",
@@ -17,6 +17,7 @@
     "start": "node src/server.ts",
     "dev": "node --watch src/server.ts",
     "typecheck": "tsc",
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "node --test \"test/**/*.test.ts\"",
+    "brand": "node tools/brand/build.ts"
   }
 }

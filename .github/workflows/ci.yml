@@ -39,6 +39,17 @@ jobs:
       - name: Run the tests
         run: npm test
 
+      - name: Check that the README visuals match the generator
+        run: |
+          npm run brand
+          git diff --exit-code -- assets/
+          untracked="$(git ls-files --others --exclude-standard -- assets/)"
+          if [ -n "$untracked" ]; then
+            echo "Generated files are not committed:"
+            echo "$untracked"
+            exit 1
+          fi
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-24.04
