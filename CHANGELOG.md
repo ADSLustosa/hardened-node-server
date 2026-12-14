@@ -5,6 +5,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-14
+
+Documentation release: no change to the server's behavior.
+
+### Changed
+
+- The README banner and diagram follow the portfolio visual identity: an
+  animated banner with a request log and a "How it works" diagram that plays
+  the 200, 429 and 408 outcomes, in English and Portuguese. Both are generated
+  by a TypeScript tool (`npm run brand`) that replaces the Python generator,
+  and CI fails if the committed SVGs drift from its output ([#29]).
+
+### Fixed
+
+- The skills table showed `#12` for the security headers step while linking
+  to pull request #11 ([#26]).
+
+### Security
+
+- Base image refreshed to the latest `gcr.io/distroless/nodejs26-debian13:nonroot`
+  build, still pinned by digest ([#27]).
+
 ## [1.0.0] - 2026-12-04
 
 First stable release: a production-minded HTTP server in pure Node.js, built in
@@ -57,6 +79,7 @@ ten reviewed steps, each merged through a pull request with tests as evidence.
 - Repository: signed commits and release tag, protected `main` with required
   status checks, and pre-commit hooks with gitleaks ([#2], [#21], [#23]).
 
+[1.0.1]: https://github.com/ADSLustosa/hardened-node-server/releases/tag/v1.0.1
 [1.0.0]: https://github.com/ADSLustosa/hardened-node-server/releases/tag/v1.0.0
 [#2]: https://github.com/ADSLustosa/hardened-node-server/pull/2
 [#3]: https://github.com/ADSLustosa/hardened-node-server/pull/3
@@ -70,3 +93,6 @@ ten reviewed steps, each merged through a pull request with tests as evidence.
 [#19]: https://github.com/ADSLustosa/hardened-node-server/pull/19
 [#21]: https://github.com/ADSLustosa/hardened-node-server/pull/21
 [#23]: https://github.com/ADSLustosa/hardened-node-server/pull/23
+[#26]: https://github.com/ADSLustosa/hardened-node-server/pull/26
+[#27]: https://github.com/ADSLustosa/hardened-node-server/pull/27
+[#29]: https://github.com/ADSLustosa/hardened-node-server/pull/29
