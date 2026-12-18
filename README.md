@@ -26,7 +26,7 @@
 </div>
 
 > [!NOTE]
-> **v1.0.0 is out.** All ten roadmap steps were built in public, each one merged through a pull request with tests as evidence. Every ✅ below links to the change that proves it. See the [changelog](CHANGELOG.md) and the [release notes](https://github.com/ADSLustosa/hardened-node-server/releases/tag/v1.0.0).
+> **v1.0.1 is the current release.** v1.0.0 completed the ten-step roadmap, built in public: each step merged through a pull request with tests as evidence, and every ✅ below links to the change that proves it. v1.0.1 gave the README its generated visuals, checked by CI. See the [changelog](CHANGELOG.md) and the [latest release](https://github.com/ADSLustosa/hardened-node-server/releases/latest).
 
 ---
 
